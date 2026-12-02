@@ -275,6 +275,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       tienePlan: !!v.plan,
       planDesactualizado: !!v.planDesactualizado,
       posibles: v.posibles,
+      oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
       asignadas: FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key),
       sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
       oferta: entrada ? { status: entrada.status, at: entrada.at, nota: entrada.note || '' } : null,
@@ -304,14 +305,54 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
  * Las columnas del tablero: "Sin asignar" y una por fase. Un proyecto aparece en cada fase que se le
  * eligió a mano (puede estar en varias) y en "Sin asignar" si todavía no se le eligió ninguna.
  */
-export function columnasPorFase(filas) {
+export function columnasPorFase(filas, { mes = 'todos' } = {}) {
   const cols = { sinAsignar: [] }
   for (const x of FASES) cols[x.key] = []
   for (const f of filas || []) {
-    if (!f.asignadas.length) cols.sinAsignar.push(f)
-    for (const k of f.asignadas) cols[k].push(f)
+    // "Sin asignar" no tiene precio ni mes: sólo se ve sin filtro de mes (o en "sin mes").
+    if (!f.asignadas.length && (mes === 'todos' || mes === 'sin')) cols.sinAsignar.push(f)
+    for (const k of f.asignadas) {
+      const m = (f.oportunidades[k] && f.oportunidades[k].mes) || 'sin'
+      if (mes === 'todos' || m === mes) cols[k].push(f)
+    }
   }
   return cols
+}
+
+/** Mes actual como "AAAA-MM", en hora local. */
+export const mesDe = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+
+const SIG = (mes, n) => { const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return mesDe(d) }
+
+/** Los meses para el filtro: los que ya tienen una propuesta, más el actual y los 5 siguientes. */
+export function mesesDisponibles(filas, ahora = new Date()) {
+  const set = new Set()
+  for (const f of filas || []) for (const o of Object.values(f.oportunidades || {})) if (o.mes) set.add(o.mes)
+  const hoy = mesDe(ahora)
+  for (let n = 0; n <= 5; n++) set.add(SIG(hoy, n))
+  return [...set].sort()
+}
+
+/**
+ * Cuánta plata hay en juego. Suma el precio de cada propuesta (una por proyecto y fase) de los proyectos del
+ * tablero: `abierta` es lo que todavía se puede cerrar, `ganada` lo que ya se cerró, `perdida` lo que no.
+ * Con `mes` sólo cuenta las de ese mes ('todos' = todas, 'sin' = las que todavía no tienen mes).
+ * Sólo cuentan las fases en las que el proyecto está metido.
+ */
+export function totalesOportunidad(filas, { mes = 'todos' } = {}) {
+  const vacio = () => ({ abierta: 0, ganada: 0, perdida: 0, propuestas: 0 })
+  const total = vacio()
+  const porFase = Object.fromEntries(FASES.map((x) => [x.key, vacio()]))
+  for (const f of filas || []) {
+    for (const k of f.asignadas) {
+      const o = f.oportunidades[k]
+      if (!o || !(o.monto > 0)) continue
+      const m = o.mes || 'sin'
+      if (mes !== 'todos' && m !== mes) continue
+      for (const t of [total, porFase[k]]) { t[o.estado] += o.monto; t.propuestas += 1 }
+    }
+  }
+  return { ...total, porFase }
 }
 
 /**
@@ -343,7 +384,7 @@ const fechaCorta = (iso) => (iso ? String(iso).slice(0, 10) : '')
 export const COLUMNAS_CSV = [
   'Proyecto', 'Cliente', 'Etapa del proyecto', 'Avance Fase 1 (%)', 'De qué depende', 'Puede entrar el upsell',
   'Se puede ofrecer', 'Fase 2', 'Fase 3', 'Plan de marketing', 'Etapa del upsell', 'Calls analizadas', 'Última call', 'Link de la última call', 'Plan de Fase 2',
-  'Fases elegidas', 'Oferta', 'Qué sigue', 'Próximo paso', 'Fecha del próximo paso', 'Responsable', 'Días sin movimiento',
+  'Fases elegidas', 'Oportunidades (USD)', 'Oferta', 'Qué sigue', 'Próximo paso', 'Fecha del próximo paso', 'Responsable', 'Días sin movimiento',
 ]
 const PUEDE = { ahora: 'Ahora', al_cerrar: 'Al cerrar la Fase 1', no: 'No aplica' }
 const OFERTA = { ofrecido: 'Ofrecida', acepta: 'Acepta', paga: 'Paga', no_quiere: 'No quiere' }
@@ -355,6 +396,8 @@ export function tableroACsv(filas) {
     f.ofertas.resumen, f.ofertas.fase2.motivo, f.ofertas.fase3 ? f.ofertas.fase3.motivo : '', f.ofertas.marketing.motivo, etapaMeta(f.etapa).label, f.nCalls, fechaCorta(f.ultimaCall && f.ultimaCall.at), f.ultimaCall ? f.ultimaCall.link : '',
     f.tienePlan ? (f.planDesactualizado ? 'Desactualizado' : 'Sí') : 'No',
     f.asignadas.map((k) => (FASES.find((x) => x.key === k) || {}).label).filter(Boolean).join(' + '),
+    FASES.filter((x) => f.asignadas.includes(x.key) && f.oportunidades[x.key] && f.oportunidades[x.key].monto > 0)
+      .map((x) => `${x.label} USD ${f.oportunidades[x.key].monto}${f.oportunidades[x.key].mes ? ` · ${f.oportunidades[x.key].mes}` : ''} · ${f.oportunidades[x.key].estado}`).join(' + '),
     f.oferta ? `${OFERTA[f.oferta.status] || f.oferta.status} ${fechaCorta(f.oferta.at)}`.trim() : '',
     f.queSigue, f.proximo ? f.proximo.texto : '', f.proximo ? f.proximo.fecha : '', f.proximo ? f.proximo.quien : '',
     f.diasSinMovimiento == null ? '' : f.diasSinMovimiento,
