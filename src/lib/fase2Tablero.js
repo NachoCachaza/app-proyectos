@@ -276,7 +276,6 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       planDesactualizado: !!v.planDesactualizado,
       posibles: v.posibles,
       miOferta: v.oferta ? { necesita: v.oferta.necesita, vision: v.oferta.vision, oferta: v.oferta.oferta, beneficios: v.oferta.beneficios, updatedAt: v.oferta.updatedAt } : null,
-      frena: grupo === 'depende' && FASES.some((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si'),
       oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
       asignadas: FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key),
       sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
@@ -500,18 +499,6 @@ export function ofertaComoTexto(oferta, { cliente = '', precios = [] } = {}) {
   const ps = (precios || []).filter((x) => x && x.monto > 0)
   if (ps.length) L.push('', ...ps.map((x) => `Precio${x.fase ? ` (${x.fase})` : ''}: USD ${x.monto.toLocaleString('es-AR')}${x.mes ? ` · ${x.mes}` : ''}`))
   return L.join('\n')
-}
-
-/** El mensaje para avisar qué proyectos frenan una venta. Sin proyectos devuelve ''. */
-export function mensajeAviso(filas) {
-  const fr = (filas || []).filter((f) => f.frena)
-  if (!fr.length) return ''
-  const L = fr.map((f) => `- ${f.cliente || f.proyecto}${f.cliente ? ` (${f.proyecto})` : ''}: ${Math.round(f.pct)}%`)
-  return [
-    fr.length === 1 ? 'Hola! Hay un proyecto que hay que terminar para poder presentar la Fase 2:' : 'Hola! Hay proyectos que hay que terminar para poder presentar la Fase 2:',
-    ...L,
-    'Es prioridad: la venta depende de que estén listos. ¿Cómo vamos y para cuándo?',
-  ].join('\n')
 }
 
 /**

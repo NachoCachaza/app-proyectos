@@ -9,7 +9,7 @@ import {
   puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, nuevaOportunidad, nuevaOferta, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, ofertaComoTexto, mensajeAviso, rellenarOferta, FASES,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, FASES,
 } from '../lib/fase2Tablero.js'
 import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
@@ -194,10 +194,6 @@ const CSS = `
 .tf-of-body{overflow:auto;display:flex;flex-direction:column;gap:12px}
 .tf-of-body p{margin:0;font-size:13.5px;line-height:1.55;white-space:pre-wrap}
 .tf-of-body .tf-k{margin-bottom:3px}
-.tb-frenan{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding:11px 14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--red)}
-.tb-frenan>div{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px}
-.tb-frenan b{font-size:13.5px}
-.tb-frenan span{font-size:12px;color:var(--text-dim);overflow-wrap:anywhere}
 .tf-borrador{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .tf-borrador p{margin:0;font-size:12.5px;line-height:1.5}
 .tf-borrador .tf-link{align-self:flex-start}
@@ -795,15 +791,6 @@ export default function TodosLosProyectos({ onOpenProject }) {
     else if (entra) fase2Store.create(nuevaPosible({ projectId: f.id, offer: clave, valor, by: myId || null }))
   }
 
-  const frenan = filas.filter((f) => f.frena)
-  const avisar = (lista) => {
-    const msg = mensajeAviso(lista)
-    if (msg) window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener')
-  }
-  const copiarAviso = async () => {
-    try { await navigator.clipboard.writeText(mensajeAviso(frenan)); setAviso({ texto: 'Mensaje copiado', deshacer: () => setAviso(null) }) } catch { /* sin portapapeles */ }
-  }
-
   const mover = (f, desde, hacia, copiar = false) => {
     const { quitar, poner } = moverDeFase(desde, hacia, { copiar })
     if (quitar) alternar(f, quitar, false)
@@ -861,17 +848,6 @@ export default function TodosLosProyectos({ onOpenProject }) {
           <div className="tb-tile abierta"><span>Oportunidad abierta</span><b>{usd(totales.abierta)}</b><small>{mes === 'todos' ? 'en todos los meses' : mesLargo(mes).toLowerCase()}</small></div>
           <div className="tb-tile ganada"><span>Cerrado</span><b>{usd(totales.ganada)}</b><small>{totales.propuestas} {totales.propuestas === 1 ? 'propuesta' : 'propuestas'} con precio</small></div>
           <div className="tb-tile perdida"><span>Perdido</span><b>{usd(totales.perdida)}</b><small>no se cerró</small></div>
-        </div>
-      )}
-
-      {frenan.length > 0 && (
-        <div className="tb-frenan" role="status">
-          <div>
-            <b>{frenan.length === 1 ? '1 proyecto frena una venta' : `${frenan.length} proyectos frenan una venta`}</b>
-            <span>{frenan.map((f) => `${f.cliente || f.proyecto} (${Math.round(f.pct)}%)`).join(' · ')}</span>
-          </div>
-          <button type="button" className="tf-ghost" onClick={copiarAviso}>Copiar mensaje</button>
-          <button type="button" className="tb-add" onClick={() => avisar(frenan)}>Avisar por WhatsApp</button>
         </div>
       )}
 
