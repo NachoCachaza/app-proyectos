@@ -6,6 +6,7 @@ import { I2 } from '../ui/icons2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 import { fmtDay } from '../lib/stores.js'
 import Notas, { CSS_NOTAS } from './Notas.jsx'
+import TodosLosProyectos from './TodosLosProyectos.jsx'
 import { Deseo, Situacion, Preguntas, MiOferta, CSS_OFERTA } from './PensarOferta.jsx'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
@@ -538,7 +539,7 @@ function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, su
 
 /* ─────────────────────────── La vista ─────────────────────────── */
 
-export default function Fase2Tablero({ onOpenProject }) {
+function MisPropuestas({ onOpenProject }) {
   const { data, myId, supabase, fase2Store } = useApp()
   const reduce = useReducedMotion()
   const me = (data.team || []).find((u) => u.id === myId)
@@ -927,5 +928,35 @@ export default function Fase2Tablero({ onOpenProject }) {
         onClose={() => setCajon(null)} puede={puede} onPrecio={cambiarPrecio} onQuitar={quitarItem} />
       {vistaToast}
     </div>
+  )
+}
+
+/*
+ * El menú "Fase 2" tiene dos vistas: "Mis propuestas" (los proyectos que elegís, con sus calls y la
+ * propuesta que arma la IA) y "Todos los proyectos" (qué se le puede ofrecer a cada uno, de qué depende
+ * y qué sigue). La que dejás elegida se recuerda en este navegador.
+ */
+const CSS_VISTAS = `
+.f2v{display:flex;justify-content:center;padding:14px 16px 0}
+.f2v-in{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.f2v button{height:32px;padding:0 14px;border-radius:9px;border:0;cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-dim);background:none;transition:color .18s var(--e),background .18s var(--e)}
+.f2v button:hover{color:var(--text)}
+.f2v button[aria-selected="true"]{color:var(--text);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
+`
+
+export default function Fase2Tablero({ onOpenProject }) {
+  const [vista, setVista] = useState(() => { try { return localStorage.getItem('f2t_vista') === 'todos' ? 'todos' : 'mis' } catch { return 'mis' } })
+  const cambiar = (v) => { setVista(v); try { localStorage.setItem('f2t_vista', v) } catch { /* sin storage */ } }
+  return (
+    <>
+      <style>{CSS_VISTAS}</style>
+      <div className="f2v">
+        <div className="f2v-in" role="tablist" aria-label="Vista de Fase 2">
+          <button type="button" role="tab" aria-selected={vista === 'mis'} onClick={() => cambiar('mis')}>Mis propuestas</button>
+          <button type="button" role="tab" aria-selected={vista === 'todos'} onClick={() => cambiar('todos')}>Todos los proyectos</button>
+        </div>
+      </div>
+      {vista === 'todos' ? <TodosLosProyectos onOpenProject={onOpenProject} /> : <MisPropuestas onOpenProject={onOpenProject} />}
+    </>
   )
 }
