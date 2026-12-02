@@ -311,6 +311,17 @@ export function columnasPorFase(filas) {
   return cols
 }
 
+/**
+ * Qué cambia al soltar una tarjeta de una columna en otra: sale de la fase de origen (si era una fase, no
+ * "Sin asignar") y entra a la de destino (si es una fase). Con `copiar` (tecla Alt) se queda también en el origen.
+ * Soltarla en la misma columna no cambia nada.
+ */
+export function moverDeFase(desde, hacia, { copiar = false } = {}) {
+  const esFase = (k) => FASES.some((x) => x.key === k)
+  if (!desde || !hacia || desde === hacia) return { quitar: null, poner: null }
+  return { quitar: !copiar && esFase(desde) ? desde : null, poner: esFase(hacia) ? hacia : null }
+}
+
 export function filtrarTablero(filas, { q = '', grupo = 'todos', etapa = 'todas' } = {}) {
   const t = String(q || '').trim().toLowerCase()
   return filas.filter((f) => (grupo === 'todos' || f.grupo === grupo)
