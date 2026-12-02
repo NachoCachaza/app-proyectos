@@ -535,3 +535,19 @@ export function mensajeAviso(filas) {
     'Es prioridad: la venta depende de que estén listos. ¿Cómo vamos y para cuándo?',
   ].join('\n')
 }
+
+/**
+ * Llena sólo los campos de la oferta que están vacíos con el borrador de la IA: lo que la persona ya escribió no se
+ * toca nunca. Devuelve los campos nuevos y cuáles se llenaron.
+ */
+export function rellenarOferta(actual, borrador) {
+  const campos = ['necesita', 'vision', 'oferta', 'beneficios']
+  const out = { ...(actual || {}) }
+  const llenados = []
+  for (const k of campos) {
+    const hay = String((actual && actual[k]) || '').trim()
+    const nuevo = String((borrador && borrador[k]) || '').trim()
+    if (!hay && nuevo) { out[k] = nuevo; llenados.push(k) } else out[k] = (actual && actual[k]) || ''
+  }
+  return { campos: out, llenados }
+}

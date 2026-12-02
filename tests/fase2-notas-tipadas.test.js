@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  normalizarEntrada, nuevaIdea, nuevaPosible, nuevoProximo, vistaFase2, entradasParaPlan, lineasFase2, esNotaComun,
+  normalizarEntrada, normalizarSugerenciaOferta, ESQUEMA_OFERTA_IA, nuevaIdea, nuevaPosible, nuevoProximo, vistaFase2, entradasParaPlan, lineasFase2, esNotaComun,
 } from '../src/lib/fase2.js'
 
 test('ideas de oferta: se normalizan con dolor, estado y reacción; el estado raro cae en "pensada"', () => {
@@ -58,4 +58,20 @@ test('vistaFase2 separa ideas, marcas y próximo paso de las notas comunes y no 
   const lineas = lineasFase2(items).join('\n')
   assert.ok(lineas.includes('nota común'))
   assert.ok(!lineas.includes('Bot') && !lineas.includes('Llamar'))
+})
+
+test('normalizarSugerenciaOferta: acota las listas, junta los beneficios por línea y descarta lo que no sirve', () => {
+  const s = normalizarSugerenciaOferta({
+    necesita: ' Ahorrar tiempo ', vision: 'Vender más', oferta: 'Bot de ventas',
+    beneficios: ['Responde solo', '', 'Agenda llamadas', 3, 'a', 'b', 'c'],
+    sugerencias: ['Preguntar la base de clientes', 'Ofrecer garantía', '', 'x', 'y', 'z'],
+  })
+  assert.equal(s.necesita, 'Ahorrar tiempo')
+  assert.equal(s.beneficios.split('\n').length, 5)
+  assert.ok(s.beneficios.startsWith('Responde solo\nAgenda llamadas'))
+  assert.equal(s.sugerencias.length, 4)
+  assert.equal(normalizarSugerenciaOferta({ necesita: '', oferta: '' }), null)
+  assert.equal(normalizarSugerenciaOferta(null), null)
+  assert.equal(normalizarSugerenciaOferta('texto'), null)
+  assert.deepEqual(ESQUEMA_OFERTA_IA.required, ['necesita', 'vision', 'oferta', 'beneficios', 'sugerencias'])
 })

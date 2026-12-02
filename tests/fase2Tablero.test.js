@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad, nuevaOferta } from '../src/lib/fase2.js'
-import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, resumenCorto, preguntasParaQue, mensajeAviso, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, resumenCorto, preguntasParaQue, mensajeAviso, rellenarOferta, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -492,4 +492,19 @@ test('mensajeAviso lista los proyectos que frenan y no dice nada si no hay', () 
   assert.ok(m.includes('Acme (P-a): 94%') && m.includes('Acme (Otro): 87%'))
   assert.equal(mensajeAviso(armar([proy('c', 'free')], [], () => 100).filas), '')
   assert.ok(mensajeAviso([filas[0]]).startsWith('Hola! Hay un proyecto'))
+})
+
+test('rellenarOferta llena sólo lo vacío y nunca pisa lo que escribió la persona', () => {
+  const actual = { necesita: 'Lo escribí yo', vision: '', oferta: '   ', beneficios: '' }
+  const borrador = { necesita: 'La IA dice otra cosa', vision: 'Vender más', oferta: 'Bot de ventas', beneficios: 'Responde solo\nAgenda llamadas' }
+  const { campos, llenados } = rellenarOferta(actual, borrador)
+  assert.equal(campos.necesita, 'Lo escribí yo')
+  assert.equal(campos.vision, 'Vender más')
+  assert.equal(campos.oferta, 'Bot de ventas', 'un campo con solo espacios cuenta como vacío')
+  assert.equal(campos.beneficios, 'Responde solo\nAgenda llamadas')
+  assert.deepEqual(llenados, ['vision', 'oferta', 'beneficios'])
+  const nada = rellenarOferta({ necesita: 'a', vision: 'b', oferta: 'c', beneficios: 'd' }, borrador)
+  assert.deepEqual(nada.llenados, [])
+  assert.equal(nada.campos.oferta, 'c')
+  assert.deepEqual(rellenarOferta(null, null).campos, { necesita: '', vision: '', oferta: '', beneficios: '' })
 })
