@@ -32,6 +32,7 @@ export const MAX_ITEMS = 8
  */
 export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing', 'mantenimiento']
 export const VALORES_POSIBLE = ['auto', 'si', 'no']
+export const ESTADOS_OPORTUNIDAD = ['abierta', 'ganada', 'perdida']
 export const ESTADOS_IDEA = ['pensada', 'presentada', 'si', 'no']
 export const esNotaComun = (e) => !!e && e.kind === 'nota' && !e.tipo
 export const ESTADOS_CALL = ['pendiente', 'bajando', 'analizando', 'lista', 'error']
@@ -210,6 +211,16 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     if (e.tipo === 'posible') {
       if (!OFERTAS_POSIBLES.includes(e.offer)) return null
       return { ...base, text: '', tipo: 'posible', offer: e.offer, valor: VALORES_POSIBLE.includes(e.valor) ? e.valor : 'auto', motivo: clip(e.motivo, 300) }
+    }
+    if (e.tipo === 'oportunidad') {
+      if (!OFERTAS_POSIBLES.includes(e.offer)) return null
+      const monto = Number(e.monto)
+      return {
+        ...base, text: '', tipo: 'oportunidad', offer: e.offer,
+        monto: Number.isFinite(monto) && monto > 0 ? Math.min(Math.round(monto), 1e9) : 0,
+        mes: typeof e.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.mes) ? e.mes : '',
+        estado: ESTADOS_OPORTUNIDAD.includes(e.estado) ? e.estado : 'abierta',
+      }
     }
     if (e.tipo === 'proximo') {
       const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
@@ -393,6 +404,13 @@ export function nuevaPosible({ projectId, offer, valor = 'si', motivo = '', by =
   return { id, projectId, kind: 'nota', tipo: 'posible', text: '', offer, valor, motivo: clip(motivo, 300), at, by: idLoose(by), updatedAt: at, deletedAt: null }
 }
 
+/** El precio de una propuesta (lo pone la persona), el mes en que se va a hacer y cómo salió. Una por proyecto y fase. */
+export function nuevaOportunidad({ projectId, offer, monto = 0, mes = '', estado = 'abierta', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`oportunidad-${projectId}-${offer}`) ? `oportunidad-${projectId}-${offer}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'oportunidad', text: '', offer, monto, mes, estado, at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
 /** El próximo paso del proyecto: uno solo, lo carga el PM (qué, para cuándo y quién). */
 export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = null, quien = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
   const at = iso(now)
@@ -478,6 +496,8 @@ export function vistaFase2(items, projectId) {
   const posibles = {}
   for (const e of mias) if (e.kind === 'nota' && e.tipo === 'posible' && !posibles[e.offer]) posibles[e.offer] = e
   const proximo = mias.filter((e) => e.kind === 'nota' && e.tipo === 'proximo').sort(masNueva)[0] || null
+  const oportunidades = {}
+  for (const e of mias) if (e.kind === 'nota' && e.tipo === 'oportunidad' && !oportunidades[e.offer]) oportunidades[e.offer] = e
   const elegibles = entradasParaPlan(mias)
   let planDesactualizado = false
   if (plan) {
@@ -486,7 +506,7 @@ export function vistaFase2(items, projectId) {
       || (e.kind === 'call' && String(e.analisis.generadaAt || '') > String(plan.generadoAt || '')))
       || plan.basadoEn.some((id) => !ids.has(id))
   }
-  return { plan, entradas, ideas, posibles, proximo, elegibles: elegibles.length, planDesactualizado }
+  return { plan, entradas, ideas, posibles, proximo, oportunidades, elegibles: elegibles.length, planDesactualizado }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya

@@ -6,10 +6,10 @@ import { projectProgress } from '../lib/progress.js'
 import { projectStage, stageMeta } from '../lib/stages.js'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
-  puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, MAX_NOTA,
+  puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, nuevaOportunidad, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, FASES,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, FASES,
 } from '../lib/fase2Tablero.js'
 import { Fase2Section } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
@@ -182,7 +182,6 @@ const CSS = `
 .tb-state{display:flex;flex-direction:column;gap:5px;font-size:12px;line-height:1.35;color:var(--text-dim)}
 .tb-next{font-size:12px;line-height:1.4;color:var(--text)}
 .tb-next small{display:block;margin-top:1px;font-size:11.5px;color:var(--text-dim)}
-.tb-chips{display:flex;flex-wrap:wrap;gap:5px}
 .tb-col.over{box-shadow:inset 0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 12%,var(--card))}
 .tb-card[draggable="true"]{cursor:grab}
 .tb-card[draggable="true"]:active{cursor:grabbing}
@@ -195,12 +194,34 @@ const CSS = `
 .tf-det>summary{cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-dim)}
 .tf-det[open]>summary{margin-bottom:12px;color:var(--text)}
 .tf-det .tf-box{padding:0;border-radius:0;background:none;box-shadow:none}
-.tb-chip{--c:var(--text-dim);height:24px;padding:0 9px;border-radius:999px;border:0;cursor:pointer;font-size:11px;font-weight:650;color:var(--text-dim);background:var(--bg-elevated);
-  box-shadow:inset 0 0 0 1px var(--border);transition:color .18s var(--e),box-shadow .18s var(--e),background .18s var(--e)}
-.tb-chip:hover:not(:disabled){color:var(--text);box-shadow:inset 0 0 0 1px var(--c)}
-.tb-chip.sug{box-shadow:inset 0 0 0 1px var(--c);border-style:dashed}
-.tb-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--c) 18%,var(--bg-elevated));box-shadow:inset 0 0 0 1.5px var(--c)}
-.tb-chip:disabled{opacity:.55;cursor:default}
+.tb-stage{--c:var(--text-dim);display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:650;color:var(--text);
+  background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-stage i{width:6px;height:6px;border-radius:50%;background:var(--c);flex:none}
+.tb-op{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:8px 10px;border:0;border-radius:11px;cursor:pointer;text-align:left;font:inherit;
+  color:var(--text);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.tb-op:hover{box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tb-op b{font-size:14px;letter-spacing:-.01em}
+.tb-op span{font-size:11.5px;color:var(--text-dim)}
+.tb-op.ganada{box-shadow:inset 0 0 0 1px var(--green)}
+.tb-op.perdida{box-shadow:inset 0 0 0 1px var(--red);opacity:.75}
+.tb-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tb-move{flex:1;min-width:0;height:28px;padding:0 6px;border-radius:8px;border:0;font-size:11.5px;color:var(--text-dim);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);cursor:pointer}
+.tb-suma{margin:-4px 0 0;font-size:12.5px;font-weight:650;color:var(--text)}
+.tb-suma span{font-weight:500;color:var(--text-faint)}
+.tb-resumen{display:grid;grid-template-columns:minmax(200px,1.2fr) repeat(3,minmax(150px,1fr));gap:10px;margin:0 0 16px;align-items:stretch}
+.tb-mes{display:flex;flex-direction:column;gap:5px;justify-content:center;padding:10px 14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
+.tb-mes label{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
+.tb-mes select{height:36px}
+.tb-tile{--c:var(--accent);display:flex;flex-direction:column;gap:2px;padding:11px 14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);min-width:0}
+.tb-tile.abierta{--c:var(--accent)}
+.tb-tile.ganada{--c:var(--green)}
+.tb-tile.perdida{--c:var(--red)}
+.tb-tile span{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
+.tb-tile b{font-size:20px;letter-spacing:-.02em;line-height:1.15;color:var(--c)}
+.tb-tile small{font-size:11.5px;color:var(--text-dim)}
+.tf-op{display:grid;grid-template-columns:130px minmax(120px,1fr) minmax(140px,1fr) minmax(120px,.8fr);gap:10px;align-items:end}
+.tf-op+.tf-op{margin-top:10px}
+.tf-op>b{font-size:13px;padding-bottom:9px}
 .tb-quit{align-self:flex-start;padding:0;border:0;background:none;cursor:pointer;font-size:11.5px;color:var(--text-faint)}
 .tb-quit:hover{color:var(--red)}
 .tb-aviso{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:12px;font-size:12.5px;
@@ -219,6 +240,8 @@ const CSS = `
 .tb-center p{margin:0;max-width:46ch;font-size:13px;line-height:1.55;color:var(--text-dim)}
 @media (max-width:900px){
   .tf-prox{grid-template-columns:1fr}
+  .tb-resumen{grid-template-columns:1fr 1fr}
+  .tf-op{grid-template-columns:1fr 1fr}
   .tf-ev .score{grid-template-columns:110px 40px 1fr}
   .tf-row{grid-template-columns:1fr 28px;gap:8px}
   .tf-row .tf-cell{grid-column:1}
@@ -226,6 +249,20 @@ const CSS = `
   .tf-bar .tf-dl{width:100%;justify-content:center;height:44px}
 }
 `
+
+const mesTxt = (m) => {
+  if (!m) return 'sin mes'
+  const [y, n] = m.split('-').map(Number)
+  return new Date(y, n - 1, 1).toLocaleDateString('es-AR', { month: 'short', year: 'numeric' }).replace('.', '')
+}
+const mesLargo = (m) => {
+  if (m === 'todos') return 'Todos los meses'
+  if (m === 'sin') return 'Sin mes'
+  const [y, n] = m.split('-').map(Number)
+  const t = new Date(y, n - 1, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+const ETIQ_ESTADO = { abierta: 'Abierta', ganada: 'Cerrada', perdida: 'Perdida' }
 
 function descargar(nombre, texto) {
   const url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }))
@@ -345,6 +382,39 @@ function ProximoPaso({ proximo, puede, store, projectId, myId, equipo }) {
   )
 }
 
+function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
+  const [monto, setMonto] = useState(o && o.monto ? String(o.monto) : '')
+  const [mes, setMes] = useState(o ? o.mes : '')
+  const [estado, setEstado] = useState(o ? o.estado : 'abierta')
+  useEffect(() => {
+    setMonto(o && o.monto ? String(o.monto) : ''); setMes(o ? o.mes : ''); setEstado(o ? o.estado : 'abierta')
+  }, [o && o.monto, o && o.mes, o && o.estado]) // eslint-disable-line react-hooks/exhaustive-deps
+  const guardar = (campos) => {
+    if (!puede) return
+    const n = { monto, mes, estado, ...campos }
+    const val = { monto: Math.max(0, Math.round(Number(n.monto) || 0)), mes: n.mes || '', estado: n.estado }
+    const id = `oportunidad-${projectId}-${fase.key}`
+    if ((store.items || []).some((e) => e.id === id)) {
+      store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'oportunidad', projectId, offer: fase.key, text: '', ...val, updatedAt: new Date().toISOString(), by: myId || null }))
+    } else store.create(nuevaOportunidad({ projectId, offer: fase.key, ...val, by: myId || null }))
+  }
+  const id = `op-${projectId}-${fase.key}`
+  return (
+    <div className="tf-op">
+      <b>{fase.label}</b>
+      <div><label className="tf-lbl" htmlFor={`${id}-m`}>Precio (USD)</label>
+        <input id={`${id}-m`} type="number" min="0" step="100" className="input" value={monto} disabled={!puede} placeholder="0"
+          onChange={(e) => setMonto(e.target.value)} onBlur={() => guardar({ monto })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></div>
+      <div><label className="tf-lbl" htmlFor={`${id}-f`}>Mes de la propuesta</label>
+        <input id={`${id}-f`} type="month" className="input" value={mes} disabled={!puede} onChange={(e) => { setMes(e.target.value); guardar({ mes: e.target.value }) }} /></div>
+      <div><label className="tf-lbl" htmlFor={`${id}-e`}>Cómo salió</label>
+        <select id={`${id}-e`} className="input" value={estado} disabled={!puede} onChange={(e) => { setEstado(e.target.value); guardar({ estado: e.target.value }) }}>
+          {ESTADOS_OPORTUNIDAD.map((k) => <option key={k} value={k}>{k === 'abierta' ? 'Abierta' : k === 'ganada' ? 'Cerrada (vendida)' : 'No se cerró'}</option>)}
+        </select></div>
+    </div>
+  )
+}
+
 function Ficha({ f, onBack, onOpenProject }) {
   const { data, myId, plans, fase2Store, supabase } = useApp()
   const project = f.project
@@ -403,6 +473,17 @@ function Ficha({ f, onBack, onOpenProject }) {
         <button type="button" className="tf-dl" onClick={() => onOpenProject(project.id)}>Abrir el proyecto <I2.arrowRight width={13} height={13} /></button>
         {puede && <button type="button" className="tb-add" onClick={() => document.getElementById(`cargar-${project.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><I2.phone width={14} height={14} /> Cargar llamada</button>}
       </header>
+
+      <section className="tf-sec" aria-label="Oportunidad">
+        <h3>Oportunidad</h3>
+        <div className="tf-box">
+          {f.asignadas.length === 0
+            ? <p className="tf-sub" style={{ margin: 0 }}>Metelo en una fase desde el tablero para ponerle el precio de la propuesta.</p>
+            : FASES.filter((x) => f.asignadas.includes(x.key)).map((x) => (
+              <OportunidadFila key={x.key} fase={x} o={f.oportunidades[x.key]} puede={puede} store={fase2Store} projectId={project.id} myId={myId} />
+            ))}
+        </div>
+      </section>
 
       <section className="tf-sec" aria-label="Próximo paso">
         <h3>Próximo paso</h3>
@@ -533,7 +614,9 @@ function AgregarProyecto({ open, onClose, proyectos, clienteDe, onElegir }) {
   )
 }
 
-function Tarjeta({ f, desde, puede, onAbrir, onToggle, onSacar }) {
+function Tarjeta({ f, desde, puede, onAbrir, onMover, onSacar }) {
+  const o = desde !== 'sinAsignar' ? f.oportunidades[desde] : null
+  const destinos = [{ key: 'sinAsignar', label: 'Sin asignar' }, ...FASES].filter((x) => x.key !== desde)
   return (
     <article className="tb-card" draggable={puede}
       onDragStart={(e) => {
@@ -544,42 +627,30 @@ function Tarjeta({ f, desde, puede, onAbrir, onToggle, onSacar }) {
       onDragEnd={(e) => e.currentTarget.classList.remove('dragging')}>
       <button type="button" className="tb-open" onClick={() => onAbrir(f.id)} aria-label={`Ver la ficha de ${f.proyecto}`}>
         <ProyectoAvatar project={f.project} texto={f.cliente || f.proyecto} className="tf-ini" />
-        <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : f.stageLabel}</span></span>
+        <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}</span></span>
       </button>
-      <div className="tb-state">
-        {f.grupo === 'depende' ? (
-          <>
-            <span>{f.deQueDepende}</span>
-            <span className="tf-bar2" role="img" aria-label={`Avance ${f.pct}%`}><i style={{ width: `${Math.max(0, Math.min(100, f.pct))}%` }} /></span>
-          </>
-        ) : <span>{f.puedeEntrar === 'ahora' ? `Fase 1 terminada · ${f.stageLabel}` : f.stageLabel}</span>}
-      </div>
-      <div className="tb-meta">
-        {f.grupo === 'listo' || f.grupo === 'en_fase2' ? `${etapaMeta(f.etapa).label} · ` : ''}
-        {f.nCalls > 0 ? `${f.nCalls} ${f.nCalls === 1 ? 'llamada' : 'llamadas'} · última ${fmtDay(f.ultimaCall.at)}` : 'sin llamadas cargadas'}
-      </div>
-      <div className="tb-next">
-        {f.proximo ? (
-          <>
-            {f.proximo.texto || 'Próximo paso'}
-            <small style={f.proximo.vencido ? { color: 'var(--red)', fontWeight: 650 } : undefined}>
-              {f.proximo.fecha ? `${f.proximo.vencido ? 'Vencido: ' : ''}${fmtDay(`${f.proximo.fecha}T12:00:00`)}` : 'Sin fecha'}{f.proximo.quien ? ` · ${f.proximo.quien}` : ''}
-            </small>
-          </>
-        ) : f.queSigue}
-      </div>
-      <div className="tb-chips" role="group" aria-label={`Fases de ${f.proyecto}`}>
-        {FASES.map((x) => {
-          const on = f.asignadas.includes(x.key)
-          const sug = !on && f.sugeridas.includes(x.key)
-          return (
-            <button key={x.key} type="button" className={`tb-chip${sug ? ' sug' : ''}`} style={{ '--c': `var(${x.colorVar})` }} aria-pressed={on} disabled={!puede}
-              title={on ? `Sacar de ${x.label}` : sug ? `${x.label}: la app sugiere que se puede. Tocá para meterlo.` : `Meter en ${x.label}`}
-              onClick={() => onToggle(f, x.key, !on)}>{x.corta}</button>
-          )
-        })}
-      </div>
-      {puede && <button type="button" className="tb-quit" onClick={() => onSacar(f)}>Sacar del tablero</button>}
+      <span className="tb-stage" style={{ '--c': `var(${stageMeta(f.stage).colorVar})` }}>
+        <i aria-hidden="true" />{f.stageLabel}{f.grupo === 'depende' ? ` · ${Math.round(f.pct)}%` : ''}
+      </span>
+      {f.grupo === 'depende' && <span className="tf-bar2" role="img" aria-label={`Avance ${f.pct}%`}><i style={{ width: `${Math.max(0, Math.min(100, f.pct))}%` }} /></span>}
+      {desde !== 'sinAsignar' && (
+        <button type="button" className={`tb-op${o && o.monto > 0 ? ` ${o.estado}` : ''}`} onClick={() => onAbrir(f.id)}
+          title="Tocá para poner o cambiar el precio y el mes en la ficha">
+          {o && o.monto > 0
+            ? <><b>{usd(o.monto)}</b><span>{mesTxt(o.mes)}{o.estado !== 'abierta' ? ` · ${ETIQ_ESTADO[o.estado].toLowerCase()}` : ''}</span></>
+            : <span>Poné el precio</span>}
+        </button>
+      )}
+      {puede && (
+        <div className="tb-foot">
+          <select className="tb-move" aria-label={`Mover ${f.proyecto} a otra columna`} value=""
+            onChange={(e) => { if (e.target.value) onMover(f, desde, e.target.value) }}>
+            <option value="">Mover a…</option>
+            {destinos.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+          <button type="button" className="tb-quit" onClick={() => onSacar(f)}>Sacar</button>
+        </div>
+      )}
     </article>
   )
 }
@@ -595,6 +666,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const [eligiendo, setEligiendo] = useState(false)
   const [aviso, setAviso] = useState(null)
   const [sobre, setSobre] = useState(null)
+  const [mes, setMes] = useState('todos')
   useEffect(() => {
     if (!aviso) return undefined
     const t = setTimeout(() => setAviso(null), 7000)
@@ -626,7 +698,9 @@ export default function TodosLosProyectos({ onOpenProject }) {
   }, [agregados, data.clients, items, plans])
 
   const visibles = useMemo(() => filtrarTablero(filas, { q }), [filas, q])
-  const columnas = useMemo(() => columnasPorFase(visibles), [visibles])
+  const columnas = useMemo(() => columnasPorFase(visibles, { mes }), [visibles, mes])
+  const meses = useMemo(() => mesesDisponibles(filas), [filas])
+  const totales = useMemo(() => totalesOportunidad(visibles, { mes }), [visibles, mes])
 
   if (!puedeVer) {
     return <div className="tf"><style>{CSS}</style><div className="tf-empty">La Fase 2 la ve sólo el equipo autorizado.</div></div>
@@ -656,15 +730,19 @@ export default function TodosLosProyectos({ onOpenProject }) {
     else if (entra) fase2Store.create(nuevaPosible({ projectId: f.id, offer: clave, valor, by: myId || null }))
   }
 
+  const mover = (f, desde, hacia, copiar = false) => {
+    const { quitar, poner } = moverDeFase(desde, hacia, { copiar })
+    if (quitar) alternar(f, quitar, false)
+    if (poner) alternar(f, poner, true)
+  }
+
   const soltar = (e, hacia) => {
     if (!puede) return
     let dato = null
     try { dato = JSON.parse(e.dataTransfer.getData('text/plain')) } catch { /* no era una tarjeta */ }
     const f = dato && filas.find((x) => x.id === dato.id)
     if (!f) return
-    const { quitar, poner } = moverDeFase(dato.desde, hacia, { copiar: e.altKey })
-    if (quitar) alternar(f, quitar, false)
-    if (poner) alternar(f, poner, true)
+    mover(f, dato.desde, hacia, e.altKey)
   }
 
   const columna = (clave, titulo, color, hint, lista) => (
@@ -674,10 +752,12 @@ export default function TodosLosProyectos({ onOpenProject }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobre(null) }}
       onDrop={(e) => { e.preventDefault(); setSobre(null); soltar(e, clave) }}>
       <header><i aria-hidden="true" /><h2>{titulo}</h2><span>{lista.length}</span></header>
-      {hint && <p className="tb-hint">{hint}</p>}
+      {clave !== 'sinAsignar' && totales.porFase[clave] && totales.porFase[clave].abierta > 0
+        ? <p className="tb-suma">{usd(totales.porFase[clave].abierta)} <span>abierta</span></p>
+        : hint && <p className="tb-hint">{hint}</p>}
       {lista.length === 0
-        ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Acá van los que todavía no metiste en una fase' : 'Ningún proyecto en esta fase'}</p>
-        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} onToggle={alternar} onSacar={sacar} /></li>)}</ul>}
+        ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Acá van los que todavía no metiste en una fase' : mes !== 'todos' ? 'Nada en este mes' : 'Ningún proyecto en esta fase'}</p>
+        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} onMover={mover} onSacar={sacar} /></li>)}</ul>}
     </section>
   )
 
@@ -691,6 +771,22 @@ export default function TodosLosProyectos({ onOpenProject }) {
         </div>
         {puede && <button type="button" className="tb-add" onClick={() => setEligiendo(true)}><I2.plus width={14} height={14} /> Agregar proyecto</button>}
       </header>
+
+      {filas.length > 0 && (
+        <div className="tb-resumen">
+          <div className="tb-mes">
+            <label htmlFor="tb-mes">Mes de las propuestas</label>
+            <select id="tb-mes" className="input" value={mes} onChange={(e) => setMes(e.target.value)}>
+              <option value="todos">Todos los meses</option>
+              {meses.map((m) => <option key={m} value={m}>{mesLargo(m)}</option>)}
+              <option value="sin">Sin mes todavía</option>
+            </select>
+          </div>
+          <div className="tb-tile abierta"><span>Oportunidad abierta</span><b>{usd(totales.abierta)}</b><small>{mes === 'todos' ? 'en todos los meses' : mesLargo(mes).toLowerCase()}</small></div>
+          <div className="tb-tile ganada"><span>Cerrado</span><b>{usd(totales.ganada)}</b><small>{totales.propuestas} {totales.propuestas === 1 ? 'propuesta' : 'propuestas'} con precio</small></div>
+          <div className="tb-tile perdida"><span>Perdido</span><b>{usd(totales.perdida)}</b><small>no se cerró</small></div>
+        </div>
+      )}
 
       {filas.length > 0 && (
         <div className="tb-bar">
@@ -721,9 +817,8 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
       {filas.length > 0 && (
         <p className="tf-note">
-          Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen), o usá los botones de la tarjeta:
-          cada uno mete o saca el proyecto de esa fase y puede estar en más de una. Los de borde punteado son sugerencias de la app según
-          cómo va el desarrollo: no entran solos hasta que los toques.
+          Arrastrá una tarjeta a otra columna (con Alt queda también en la de origen) o usá "Mover a…". Tocá un proyecto para ver toda su información y
+          ponerle el precio de la propuesta.
         </p>
       )}
 

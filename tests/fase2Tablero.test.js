@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nuevaPosible, nuevoProximo, nuevaIdea } from '../src/lib/fase2.js'
-import { columnasPorFase, moverDeFase, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad } from '../src/lib/fase2.js'
+import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -341,4 +341,96 @@ test('lo que se presentó cuenta: una idea presentada pasa la etapa del upsell a
   }
   const cerrada = armar([proy('a', 'free', { upsell: { entries: [{ id: 'u', offer: 'fase2', status: 'paga', at: '2026-11-28T10:00:00Z', payDay: '2026-11-30T10:00:00Z' }] } })], [idea('presentada')], () => 100).filas[0]
   assert.equal(cerrada.etapa, 'cerrada', 'lo cerrado manda sobre lo presentado')
+})
+
+const opp = (projectId, offer, monto, mes, estado = 'abierta') => nuevaOportunidad({ projectId, offer, monto, mes, estado })
+const enFase = (projectId, offer) => nuevaPosible({ projectId, offer, valor: 'si' })
+
+test('oportunidad: se normaliza (monto entero, mes válido, estado) y una por proyecto y fase', async () => {
+  const { normalizarEntrada, vistaFase2 } = await import('../src/lib/fase2.js')
+  const o = nuevaOportunidad({ projectId: 'p1', offer: 'fase2', monto: 10000.6, mes: '2026-12' })
+  assert.equal(o.id, 'oportunidad-p1-fase2')
+  const n = normalizarEntrada(o)
+  assert.equal(n.monto, 10001)
+  assert.equal(n.mes, '2026-12')
+  assert.equal(n.estado, 'abierta')
+  assert.equal(normalizarEntrada({ ...o, mes: '2026-13' }).mes, '', 'un mes inválido se descarta')
+  assert.equal(normalizarEntrada({ ...o, mes: 'diciembre' }).mes, '')
+  assert.equal(normalizarEntrada({ ...o, monto: -5 }).monto, 0)
+  assert.equal(normalizarEntrada({ ...o, monto: 'mucho' }).monto, 0)
+  assert.equal(normalizarEntrada({ ...o, estado: 'quizás' }).estado, 'abierta')
+  assert.equal(normalizarEntrada({ ...o, offer: 'otra' }), null)
+  const v = vistaFase2([o, opp('p1', 'marketing', 2000, '2026-12')], 'p1')
+  assert.equal(v.oportunidades.fase2.monto, 10001)
+  assert.equal(v.oportunidades.marketing.monto, 2000)
+  assert.equal(v.entradas.length, 0, 'no se mezcla con las notas')
+})
+
+test('totales: suman por mes y por estado, sólo en las fases en que está el proyecto', () => {
+  const entradas = [
+    enFase('a', 'fase2'), opp('a', 'fase2', 10000, '2026-12'),
+    enFase('a', 'marketing'), opp('a', 'marketing', 2000, '2027-01'),
+    enFase('b', 'fase2'), opp('b', 'fase2', 8000, '2026-12', 'ganada'),
+    enFase('c', 'fase2'), opp('c', 'fase2', 5000, '2026-12', 'perdida'),
+    opp('d', 'fase2', 99999, '2026-12'), // d no está metido en Fase 2: no cuenta
+    enFase('e', 'fase3'), // sin precio
+  ]
+  const { filas } = armar([proy('a', 'free'), proy('b', 'free'), proy('c', 'free'), proy('d', 'free'), proy('e', 'free')], entradas, () => 100)
+  const dic = totalesOportunidad(filas, { mes: '2026-12' })
+  assert.equal(dic.abierta, 10000)
+  assert.equal(dic.ganada, 8000)
+  assert.equal(dic.perdida, 5000)
+  assert.equal(dic.propuestas, 3)
+  assert.equal(dic.porFase.fase2.abierta, 10000)
+  assert.equal(dic.porFase.marketing.abierta, 0)
+  const ene = totalesOportunidad(filas, { mes: '2027-01' })
+  assert.equal(ene.abierta, 2000)
+  assert.equal(ene.porFase.marketing.propuestas, 1)
+  const todo = totalesOportunidad(filas)
+  assert.equal(todo.abierta, 12000)
+  assert.equal(todo.propuestas, 4)
+})
+
+test('los proyectos sin mes se cuentan en "sin"', () => {
+  const entradas = [enFase('a', 'fase2'), opp('a', 'fase2', 3000, '')]
+  const { filas } = armar([proy('a', 'free')], entradas, () => 100)
+  assert.equal(totalesOportunidad(filas, { mes: 'sin' }).abierta, 3000)
+  assert.equal(totalesOportunidad(filas, { mes: '2026-12' }).abierta, 0)
+})
+
+test('columnas con filtro de mes: cada tarjeta aparece en las fases cuyo mes coincide', () => {
+  const entradas = [
+    enFase('a', 'fase2'), opp('a', 'fase2', 10000, '2026-12'),
+    enFase('a', 'marketing'), opp('a', 'marketing', 2000, '2027-01'),
+    enFase('b', 'fase2'),
+  ]
+  const { filas } = armar([proy('a', 'free'), proy('b', 'free'), proy('c', 'free')], entradas, () => 100)
+  const todos = columnasPorFase(filas)
+  assert.deepEqual(todos.fase2.map((f) => f.id).sort(), ['a', 'b'])
+  assert.deepEqual(todos.sinAsignar.map((f) => f.id), ['c'])
+  const dic = columnasPorFase(filas, { mes: '2026-12' })
+  assert.deepEqual(dic.fase2.map((f) => f.id), ['a'])
+  assert.deepEqual(dic.marketing, [])
+  assert.deepEqual(dic.sinAsignar, [], 'sin asignar no tiene mes')
+  const ene = columnasPorFase(filas, { mes: '2027-01' })
+  assert.deepEqual(ene.marketing.map((f) => f.id), ['a'])
+  const sin = columnasPorFase(filas, { mes: 'sin' })
+  assert.deepEqual(sin.fase2.map((f) => f.id), ['b'])
+  assert.deepEqual(sin.sinAsignar.map((f) => f.id), ['c'])
+})
+
+test('mesesDisponibles: los que tienen propuesta más el actual y los 5 siguientes, ordenados', () => {
+  const entradas = [enFase('a', 'fase2'), opp('a', 'fase2', 1, '2026-09'), enFase('a', 'marketing'), opp('a', 'marketing', 1, '2027-08')]
+  const { filas } = armar([proy('a', 'free')], entradas, () => 100)
+  const ms = mesesDisponibles(filas, new Date('2026-12-02T12:00:00'))
+  assert.equal(mesDe(new Date('2026-12-02T12:00:00')), '2026-12')
+  assert.deepEqual(ms, ['2026-09', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-08'])
+})
+
+test('el CSV trae las oportunidades de las fases elegidas', () => {
+  const entradas = [enFase('a', 'fase2'), opp('a', 'fase2', 10000, '2026-12', 'ganada'), opp('a', 'marketing', 500, '2026-12')]
+  const { filas } = armar([proy('a', 'free')], entradas, () => 100)
+  const csv = tableroACsv(filas)
+  assert.ok(csv.includes('Fase 2 USD 10000 · 2026-12 · ganada'))
+  assert.ok(!csv.includes('USD 500 '), 'no cuenta la de una fase en la que no está metido')
 })
