@@ -953,7 +953,7 @@ export default function Fase2Tablero({ onOpenProject }) {
       <div className="f2v">
         <div className="f2v-in" role="tablist" aria-label="Vista de Fase 2">
           <button type="button" role="tab" aria-selected={vista === 'mis'} onClick={() => cambiar('mis')}>Mis propuestas</button>
-          <button type="button" role="tab" aria-selected={vista === 'todos'} onClick={() => cambiar('todos')}>Todos los proyectos</button>
+          <button type="button" role="tab" aria-selected={vista === 'todos'} onClick={() => cambiar('todos')}>Tablero por fase</button>
         </div>
       </div>
       {vista === 'todos' ? <TodosLosProyectos onOpenProject={onOpenProject} /> : <MisPropuestas onOpenProject={onOpenProject} />}

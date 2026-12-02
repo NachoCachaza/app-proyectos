@@ -41,6 +41,14 @@ export const ETAPAS = [
   { key: 'perdida', label: 'No quiere', colorVar: '--red' },
 ]
 
+/** Las fases del tablero, en el orden de las columnas. `key` es la misma clave de las marcas manuales. */
+export const FASES = [
+  { key: 'fase2', label: 'Fase 2', corta: 'Fase 2', colorVar: '--violet', hint: 'Un desarrollo nuevo sobre lo que ya construimos' },
+  { key: 'fase3', label: 'Fase 3', corta: 'Fase 3', colorVar: '--pink', hint: 'Lo que sigue después de la Fase 2' },
+  { key: 'marketing', label: 'Plan de marketing', corta: 'Marketing', colorVar: '--blue', hint: 'Ayuda con marketing y llegada a clientes' },
+  { key: 'mantenimiento', label: 'Mantenimiento mensual', corta: 'Mantenim.', colorVar: '--green', hint: 'Plan mensual para lo ya terminado' },
+]
+
 export const etapaMeta = (k) => ETAPAS.find((e) => e.key === k) || ETAPAS[0]
 export const grupoMeta = (k) => GRUPOS.find((g) => g.key === k) || GRUPOS[0]
 
@@ -138,6 +146,16 @@ export function ofertasDe({ grupo, stage, pct = 0, up = {}, pedidos = 0, manual 
       : { estado: 'no', motivo: 'El producto todavía no está listo para recibir tráfico' }
   } else marketing = { estado: 'si', motivo: 'El producto está listo para recibir tráfico' }
 
+  // Mantenimiento mensual (el plan de siempre): para lo ya terminado que todavía no lo paga.
+  let mantenimiento
+  if (cerrada(up.plan) || stage === 'plan') mantenimiento = { estado: 'hecho', motivo: 'Ya paga el plan mensual' }
+  else if (stage === 'anual' || stage === 'partner') mantenimiento = { estado: 'hecho', motivo: 'El mantenimiento va incluido en el acuerdo' }
+  else if (up.plan && up.plan.status === 'no_quiere') mantenimiento = { estado: 'no', motivo: 'Dijo que no quiere el plan mensual' }
+  else if (grupo === 'cerrado') mantenimiento = { estado: 'no', motivo: 'El proyecto está pausado o cancelado' }
+  else if (grupo === 'depende') mantenimiento = { estado: 'no', motivo: 'Primero terminar el desarrollo' }
+  else if (grupo === 'en_fase2') mantenimiento = { estado: 'no', motivo: 'Todavía está en obra' }
+  else mantenimiento = { estado: 'si', motivo: 'Terminó el desarrollo y todavía no paga el mantenimiento' }
+
   // Fase 3: sólo cuando la Fase 2 ya está en marcha o cerrada.
   let fase3 = null
   if (fase2.estado === 'hecho') {
@@ -159,9 +177,9 @@ export function ofertasDe({ grupo, stage, pct = 0, up = {}, pedidos = 0, manual 
       ? { estado: 'si', motivo: `Lo marcaste como posible${porque}`, manual: true, auto: { estado: o.estado, motivo: o.motivo } }
       : { estado: 'no', motivo: `Lo marcaste como no por ahora${porque}`, manual: true, auto: { estado: o.estado, motivo: o.motivo } }
   }
-  fase2 = aplicar(fase2, 'fase2'); marketing = aplicar(marketing, 'marketing'); fase3 = aplicar(fase3, 'fase3')
+  fase2 = aplicar(fase2, 'fase2'); marketing = aplicar(marketing, 'marketing'); fase3 = aplicar(fase3, 'fase3'); mantenimiento = aplicar(mantenimiento, 'mantenimiento')
 
-  const nombres = [['Fase 2', fase2], ['Fase 3', fase3], ['plan de marketing', marketing]].filter(([, o]) => o)
+  const nombres = [['Fase 2', fase2], ['Fase 3', fase3], ['plan de marketing', marketing], ['mantenimiento mensual', mantenimiento]].filter(([, o]) => o)
   const si = nombres.filter(([, o]) => o.estado === 'si').map(([n]) => n)
   const pronto = nombres.filter(([, o]) => o.estado === 'pronto').map(([n]) => n)
   const juntar = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}` : a[0])
@@ -169,7 +187,7 @@ export function ofertasDe({ grupo, stage, pct = 0, up = {}, pedidos = 0, manual 
   if (si.length) resumen = `Se puede ofrecer ${juntar(si)}`
   else if (pronto.length) resumen = `Pronto: ${juntar(pronto)}`
   else resumen = 'Todavía no hay nada para ofrecer'
-  return { fase2, fase3, marketing, resumen }
+  return { fase2, fase3, marketing, mantenimiento, resumen }
 }
 
 /** Cuántas cosas pidió el cliente en las calls ya analizadas (implementar + mejorar, sin repetidas). */
@@ -253,6 +271,9 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       ultimaCall: ultimaCall ? { at: ultimaCall.at, titulo: ultimaCall.titulo || '', link: ultimaCall.link || '' } : null,
       tienePlan: !!v.plan,
       planDesactualizado: !!v.planDesactualizado,
+      posibles: v.posibles,
+      asignadas: FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key),
+      sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
       oferta: entrada ? { status: entrada.status, at: entrada.at, nota: entrada.note || '' } : null,
       queSigue: queSigue({ grupo, etapa, planDesactualizado: v.planDesactualizado }),
       proximo: v.proximo ? { texto: v.proximo.text, fecha: v.proximo.fecha, quien: v.proximo.quien, vencido: !!v.proximo.fecha && v.proximo.fecha < hoyLocal(ahora) } : null,
@@ -276,6 +297,20 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
   return { filas, totales }
 }
 
+/**
+ * Las columnas del tablero: "Sin asignar" y una por fase. Un proyecto aparece en cada fase que se le
+ * eligió a mano (puede estar en varias) y en "Sin asignar" si todavía no se le eligió ninguna.
+ */
+export function columnasPorFase(filas) {
+  const cols = { sinAsignar: [] }
+  for (const x of FASES) cols[x.key] = []
+  for (const f of filas || []) {
+    if (!f.asignadas.length) cols.sinAsignar.push(f)
+    for (const k of f.asignadas) cols[k].push(f)
+  }
+  return cols
+}
+
 export function filtrarTablero(filas, { q = '', grupo = 'todos', etapa = 'todas' } = {}) {
   const t = String(q || '').trim().toLowerCase()
   return filas.filter((f) => (grupo === 'todos' || f.grupo === grupo)
@@ -294,7 +329,7 @@ const fechaCorta = (iso) => (iso ? String(iso).slice(0, 10) : '')
 export const COLUMNAS_CSV = [
   'Proyecto', 'Cliente', 'Etapa del proyecto', 'Avance Fase 1 (%)', 'De qué depende', 'Puede entrar el upsell',
   'Se puede ofrecer', 'Fase 2', 'Fase 3', 'Plan de marketing', 'Etapa del upsell', 'Calls analizadas', 'Última call', 'Link de la última call', 'Plan de Fase 2',
-  'Oferta', 'Qué sigue', 'Próximo paso', 'Fecha del próximo paso', 'Responsable', 'Días sin movimiento',
+  'Fases elegidas', 'Oferta', 'Qué sigue', 'Próximo paso', 'Fecha del próximo paso', 'Responsable', 'Días sin movimiento',
 ]
 const PUEDE = { ahora: 'Ahora', al_cerrar: 'Al cerrar la Fase 1', no: 'No aplica' }
 const OFERTA = { ofrecido: 'Ofrecida', acepta: 'Acepta', paga: 'Paga', no_quiere: 'No quiere' }
@@ -305,6 +340,7 @@ export function tableroACsv(filas) {
     f.proyecto, f.cliente, f.stageLabel, f.grupo === 'depende' ? f.pct : '', f.deQueDepende, PUEDE[f.puedeEntrar],
     f.ofertas.resumen, f.ofertas.fase2.motivo, f.ofertas.fase3 ? f.ofertas.fase3.motivo : '', f.ofertas.marketing.motivo, etapaMeta(f.etapa).label, f.nCalls, fechaCorta(f.ultimaCall && f.ultimaCall.at), f.ultimaCall ? f.ultimaCall.link : '',
     f.tienePlan ? (f.planDesactualizado ? 'Desactualizado' : 'Sí') : 'No',
+    f.asignadas.map((k) => (FASES.find((x) => x.key === k) || {}).label).filter(Boolean).join(' + '),
     f.oferta ? `${OFERTA[f.oferta.status] || f.oferta.status} ${fechaCorta(f.oferta.at)}`.trim() : '',
     f.queSigue, f.proximo ? f.proximo.texto : '', f.proximo ? f.proximo.fecha : '', f.proximo ? f.proximo.quien : '',
     f.diasSinMovimiento == null ? '' : f.diasSinMovimiento,
