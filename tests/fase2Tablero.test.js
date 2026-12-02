@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevaPosible, nuevoProximo } from '../src/lib/fase2.js'
-import { columnasPorFase, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { columnasPorFase, moverDeFase, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -317,4 +317,14 @@ test('el CSV lleva las fases elegidas', () => {
   const entradas = [nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'a', offer: 'mantenimiento', valor: 'si' })]
   const { filas } = armar([proy('a', 'free')], entradas, () => 100)
   assert.ok(tableroACsv(filas).includes('Fase 2 + Mantenimiento mensual'))
+})
+
+test('moverDeFase: soltar una tarjeta cambia de fase, copia con Alt y no hace nada en la misma columna', () => {
+  assert.deepEqual(moverDeFase('sinAsignar', 'fase2'), { quitar: null, poner: 'fase2' })
+  assert.deepEqual(moverDeFase('fase2', 'marketing'), { quitar: 'fase2', poner: 'marketing' })
+  assert.deepEqual(moverDeFase('marketing', 'sinAsignar'), { quitar: 'marketing', poner: null })
+  assert.deepEqual(moverDeFase('fase2', 'fase3', { copiar: true }), { quitar: null, poner: 'fase3' })
+  assert.deepEqual(moverDeFase('fase2', 'fase2'), { quitar: null, poner: null })
+  assert.deepEqual(moverDeFase('sinAsignar', 'sinAsignar'), { quitar: null, poner: null })
+  assert.deepEqual(moverDeFase(undefined, 'fase2'), { quitar: null, poner: null })
 })

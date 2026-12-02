@@ -9,7 +9,7 @@ import {
   puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, FASES, ESTADOS_OFERTA,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, FASES, ESTADOS_OFERTA,
 } from '../lib/fase2Tablero.js'
 import { Fase2Section } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
@@ -183,6 +183,10 @@ const CSS = `
 .tb-next{font-size:12px;line-height:1.4;color:var(--text)}
 .tb-next small{display:block;margin-top:1px;font-size:11.5px;color:var(--text-dim)}
 .tb-chips{display:flex;flex-wrap:wrap;gap:5px}
+.tb-col.over{box-shadow:inset 0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.tb-card[draggable="true"]{cursor:grab}
+.tb-card[draggable="true"]:active{cursor:grabbing}
+.tb-card.dragging{opacity:.4}
 .tb-chip{--c:var(--text-dim);height:24px;padding:0 9px;border-radius:999px;border:0;cursor:pointer;font-size:11px;font-weight:650;color:var(--text-dim);background:var(--bg-elevated);
   box-shadow:inset 0 0 0 1px var(--border);transition:color .18s var(--e),box-shadow .18s var(--e),background .18s var(--e)}
 .tb-chip:hover:not(:disabled){color:var(--text);box-shadow:inset 0 0 0 1px var(--c)}
@@ -594,9 +598,15 @@ function AgregarProyecto({ open, onClose, proyectos, clienteDe, onElegir }) {
   )
 }
 
-function Tarjeta({ f, puede, onAbrir, onToggle, onSacar }) {
+function Tarjeta({ f, desde, puede, onAbrir, onToggle, onSacar }) {
   return (
-    <article className="tb-card">
+    <article className="tb-card" draggable={puede}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', JSON.stringify({ id: f.id, desde }))
+        e.dataTransfer.effectAllowed = 'copyMove'
+        e.currentTarget.classList.add('dragging')
+      }}
+      onDragEnd={(e) => e.currentTarget.classList.remove('dragging')}>
       <button type="button" className="tb-open" onClick={() => onAbrir(f.id)} aria-label={`Ver la ficha de ${f.proyecto}`}>
         <ProyectoAvatar project={f.project} texto={f.cliente || f.proyecto} className="tf-ini" />
         <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : f.stageLabel}</span></span>
@@ -645,6 +655,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const [sel, setSel] = useState(null)
   const [eligiendo, setEligiendo] = useState(false)
   const [aviso, setAviso] = useState(null)
+  const [sobre, setSobre] = useState(null)
   useEffect(() => {
     if (!aviso) return undefined
     const t = setTimeout(() => setAviso(null), 7000)
@@ -706,13 +717,28 @@ export default function TodosLosProyectos({ onOpenProject }) {
     else if (entra) fase2Store.create(nuevaPosible({ projectId: f.id, offer: clave, valor, by: myId || null }))
   }
 
+  const soltar = (e, hacia) => {
+    if (!puede) return
+    let dato = null
+    try { dato = JSON.parse(e.dataTransfer.getData('text/plain')) } catch { /* no era una tarjeta */ }
+    const f = dato && filas.find((x) => x.id === dato.id)
+    if (!f) return
+    const { quitar, poner } = moverDeFase(dato.desde, hacia, { copiar: e.altKey })
+    if (quitar) alternar(f, quitar, false)
+    if (poner) alternar(f, poner, true)
+  }
+
   const columna = (clave, titulo, color, hint, lista) => (
-    <section key={clave} className="tb-col" style={{ '--c': `var(${color})` }} aria-label={titulo}>
+    <section key={clave} className={`tb-col${sobre === clave ? ' over' : ''}`} style={{ '--c': `var(${color})` }} aria-label={titulo}
+      onDragOver={(e) => { if (!puede) return; e.preventDefault(); e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move' }}
+      onDragEnter={() => { if (puede) setSobre(clave) }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobre(null) }}
+      onDrop={(e) => { e.preventDefault(); setSobre(null); soltar(e, clave) }}>
       <header><i aria-hidden="true" /><h2>{titulo}</h2><span>{lista.length}</span></header>
       {hint && <p className="tb-hint">{hint}</p>}
       {lista.length === 0
         ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Acá van los que todavía no metiste en una fase' : 'Ningún proyecto en esta fase'}</p>
-        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} puede={puede} onAbrir={setSel} onToggle={alternar} onSacar={sacar} /></li>)}</ul>}
+        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} onToggle={alternar} onSacar={sacar} /></li>)}</ul>}
     </section>
   )
 
@@ -756,7 +782,8 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
       {filas.length > 0 && (
         <p className="tf-note">
-          Cada botón de la tarjeta mete o saca el proyecto de esa fase (puede estar en más de una). Los de borde punteado son sugerencias de la app según
+          Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen), o usá los botones de la tarjeta:
+          cada uno mete o saca el proyecto de esa fase y puede estar en más de una. Los de borde punteado son sugerencias de la app según
           cómo va el desarrollo: no entran solos hasta que los toques.
         </p>
       )}
