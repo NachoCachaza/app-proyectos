@@ -69,11 +69,12 @@ function deQueDepende(stageKey, pct) {
   return p >= 100 ? 'Cerrar y entregar la Fase 1' : `Terminar el desarrollo (${p}%)`
 }
 
-function etapaDeUpsell({ grupo, entrada, nCalls, nNotas, tienePlan }) {
+function etapaDeUpsell({ grupo, entrada, nCalls, nNotas, tienePlan, ideasPresentadas = 0 }) {
   if (grupo === 'en_fase2') return 'cerrada'
   if (entrada && (entrada.status === 'acepta' || entrada.status === 'paga')) return 'cerrada'
   if (entrada && entrada.status === 'no_quiere') return 'perdida'
   if (entrada && entrada.status === 'ofrecido') return 'presentada'
+  if (ideasPresentadas > 0) return 'presentada'
   if (tienePlan) return 'plan_armado'
   if (nCalls + nNotas > 0) return 'indagando'
   return 'sin_hablar'
@@ -242,7 +243,8 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     const nNotas = v.entradas.filter((e) => e.kind === 'nota').length
     const ultimaCall = calls[0] || null
     const entrada = upsellState(p).fase2
-    const etapa = etapaDeUpsell({ grupo, entrada, nCalls: calls.length, nNotas, tienePlan: !!v.plan })
+    const ideasPresentadas = v.ideas.filter((i) => i.estado !== 'pensada').length
+    const etapa = etapaDeUpsell({ grupo, entrada, nCalls: calls.length, nNotas, tienePlan: !!v.plan, ideasPresentadas })
     const pedidos = pedidosDeCalls(calls)
     const ofertas = ofertasDe({ grupo, stage, pct, up: upsellState(p), pedidos, manual: v.posibles })
     const ultimoMov = masReciente(
@@ -268,6 +270,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       nCalls: calls.length,
       nNotas,
       nIdeas: v.ideas.length,
+      nIdeasPresentadas: ideasPresentadas,
       ultimaCall: ultimaCall ? { at: ultimaCall.at, titulo: ultimaCall.titulo || '', link: ultimaCall.link || '' } : null,
       tienePlan: !!v.plan,
       planDesactualizado: !!v.planDesactualizado,

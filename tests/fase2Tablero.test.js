@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nuevaPosible, nuevoProximo } from '../src/lib/fase2.js'
+import { nuevaPosible, nuevoProximo, nuevaIdea } from '../src/lib/fase2.js'
 import { columnasPorFase, moverDeFase, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
@@ -327,4 +327,18 @@ test('moverDeFase: soltar una tarjeta cambia de fase, copia con Alt y no hace na
   assert.deepEqual(moverDeFase('fase2', 'fase2'), { quitar: null, poner: null })
   assert.deepEqual(moverDeFase('sinAsignar', 'sinAsignar'), { quitar: null, poner: null })
   assert.deepEqual(moverDeFase(undefined, 'fase2'), { quitar: null, poner: null })
+})
+
+test('lo que se presentó cuenta: una idea presentada pasa la etapa del upsell a "presentada"', () => {
+  const idea = (estado) => ({ ...nuevaIdea({ projectId: 'a', text: 'Bot de WhatsApp' }), estado })
+  const sola = armar([proy('a', 'free')], [idea('pensada')], () => 100).filas[0]
+  assert.equal(sola.etapa, 'sin_hablar', 'una idea solo pensada no cuenta como presentada')
+  assert.equal(sola.nIdeasPresentadas, 0)
+  for (const e of ['presentada', 'si', 'no']) {
+    const f = armar([proy('a', 'free')], [idea(e)], () => 100).filas[0]
+    assert.equal(f.etapa, 'presentada', e)
+    assert.equal(f.nIdeasPresentadas, 1)
+  }
+  const cerrada = armar([proy('a', 'free', { upsell: { entries: [{ id: 'u', offer: 'fase2', status: 'paga', at: '2026-11-28T10:00:00Z', payDay: '2026-11-30T10:00:00Z' }] } })], [idea('presentada')], () => 100).filas[0]
+  assert.equal(cerrada.etapa, 'cerrada', 'lo cerrado manda sobre lo presentado')
 })

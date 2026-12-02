@@ -932,31 +932,10 @@ function MisPropuestas({ onOpenProject }) {
 }
 
 /*
- * El menú "Fase 2" tiene dos vistas: "Mis propuestas" (los proyectos que elegís, con sus calls y la
- * propuesta que arma la IA) y "Todos los proyectos" (qué se le puede ofrecer a cada uno, de qué depende
- * y qué sigue). La que dejás elegida se recuerda en este navegador.
+ * El menú "Fase 2" muestra sólo el tablero por fase (pedido de Nacho, 2026-12-02): los proyectos que se
+ * agregan a mano, las columnas por fase y la ficha de cada proyecto con las llamadas. "Mis propuestas"
+ * (MisPropuestas, arriba) queda en el archivo sin usar, por si se decide volver a sumarla.
  */
-const CSS_VISTAS = `
-.f2v{display:flex;justify-content:center;padding:14px 16px 0}
-.f2v-in{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
-.f2v button{height:32px;padding:0 14px;border-radius:9px;border:0;cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-dim);background:none;transition:color .18s var(--e),background .18s var(--e)}
-.f2v button:hover{color:var(--text)}
-.f2v button[aria-selected="true"]{color:var(--text);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
-`
-
 export default function Fase2Tablero({ onOpenProject }) {
-  const [vista, setVista] = useState(() => { try { return localStorage.getItem('f2t_vista') === 'todos' ? 'todos' : 'mis' } catch { return 'mis' } })
-  const cambiar = (v) => { setVista(v); try { localStorage.setItem('f2t_vista', v) } catch { /* sin storage */ } }
-  return (
-    <>
-      <style>{CSS_VISTAS}</style>
-      <div className="f2v">
-        <div className="f2v-in" role="tablist" aria-label="Vista de Fase 2">
-          <button type="button" role="tab" aria-selected={vista === 'mis'} onClick={() => cambiar('mis')}>Mis propuestas</button>
-          <button type="button" role="tab" aria-selected={vista === 'todos'} onClick={() => cambiar('todos')}>Tablero por fase</button>
-        </div>
-      </div>
-      {vista === 'todos' ? <TodosLosProyectos onOpenProject={onOpenProject} /> : <MisPropuestas onOpenProject={onOpenProject} />}
-    </>
-  )
+  return <TodosLosProyectos onOpenProject={onOpenProject} />
 }
