@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolverLink, mismaCall, limpiarTexto, textoDeReunion } from '../src/lib/fase2.js'
+import { resolverLink, mismaCall, limpiarTexto, textoDeReunion, nuevaIdea, nuevaPropuesta, esNotaComun, nuevoProximo, normalizarEvaluacion, firmaPropuesta, evaluacionVigente, ESQUEMA_EVALUACION, VEREDICTOS } from '../src/lib/fase2.js'
 
 test('resolverLink acepta share y calls de fathom.video y normaliza el link', () => {
   const a = resolverLink('  https://fathom.video/share/AbC123?tab=summary#x ')
@@ -362,4 +362,94 @@ test('llamadaTrabada: sólo una call en curso que lleva más de seis minutos sin
   assert.equal(llamadaTrabada({ ...analizando, updatedAt: null, at: t0 }, ahora(7)), true)
   assert.equal(llamadaTrabada({ kind: 'call', estado: 'analizando' }, ahora(60)), false)
   assert.equal(llamadaTrabada(null, ahora(60)), false)
+})
+
+
+test('ideas de oferta: se normalizan con dolor, estado y reacción; el estado raro cae en "pensada"', () => {
+  const i = normalizarEntrada({ id: 'i1', projectId: 'p1', kind: 'nota', tipo: 'idea', text: 'Bot que responda mensajes', dolor: 'Pierde clientes por no contestar', estado: 'rara', reaccion: 'Le interesa', at: '2026-12-01T10:00:00Z' })
+  assert.equal(i.tipo, 'idea')
+  assert.equal(i.estado, 'pensada')
+  assert.equal(i.dolor, 'Pierde clientes por no contestar')
+  assert.equal(i.reaccion, 'Le interesa')
+  assert.equal(normalizarEntrada({ id: 'i2', projectId: 'p1', kind: 'nota', tipo: 'idea', text: 'x', estado: 'si' }).estado, 'si')
+  assert.equal(normalizarEntrada({ id: 'i3', projectId: 'p1', kind: 'nota', tipo: 'idea', text: '' }), null)
+})
+
+test('una nota común no gana campos de idea y sigue siendo común', () => {
+  const n = normalizarEntrada({ id: 'n1', projectId: 'p1', kind: 'nota', text: 'hola', at: '2026-12-01T10:00:00Z' })
+  assert.equal(n.tipo, undefined)
+  assert.equal(esNotaComun(n), true)
+  assert.equal(esNotaComun({ kind: 'nota', tipo: 'idea' }), false)
+})
+
+test('la propuesta es una por proyecto, con id fijo, y se guarda aunque tenga sólo el dolor', () => {
+  const p = nuevaPropuesta({ projectId: 'p1', campos: { dolor: 'No da abasto con los mensajes', precio: ' 4500 ' }, by: 'u1' })
+  assert.equal(p.id, 'propuesta-p1')
+  assert.equal(p.tipo, 'propuesta')
+  assert.equal(p.precio, '4500')
+  const n = normalizarEntrada(p)
+  assert.equal(n.dolor, 'No da abasto con los mensajes')
+})
+
+test('vistaFase2 separa ideas y propuesta de las notas comunes y no ensucia el plan', () => {
+  const items = [
+    { id: 'n1', projectId: 'p1', kind: 'nota', text: 'nota común', at: '2026-12-01T10:00:00Z' },
+    nuevaIdea({ projectId: 'p1', text: 'Bot', dolor: 'x', now: new Date('2026-12-01T11:00:00Z') }),
+    nuevaPropuesta({ projectId: 'p1', campos: { text: 'Mi propuesta' }, now: new Date('2026-12-01T12:00:00Z') }),
+  ]
+  const v = vistaFase2(items, 'p1')
+  assert.equal(v.entradas.length, 1)
+  assert.equal(v.ideas.length, 1)
+  assert.equal(v.propuesta.text, 'Mi propuesta')
+  assert.equal(entradasParaPlan(items.map((e) => normalizarEntrada(e))).length, 1, 'ni ideas ni propuesta van a la IA')
+  const lineas = lineasFase2(items).join('\n')
+  assert.ok(lineas.includes('nota común'))
+  assert.ok(!lineas.includes('Mi propuesta') && !lineas.includes('Bot'))
+})
+
+test('próximo paso: uno por proyecto, con fecha válida y responsable; sin texto ni fecha no existe', () => {
+  const p = nuevoProximo({ projectId: 'p1', texto: 'Llamar para presentar la propuesta', fecha: '2026-12-10', responsable: 'u1', quien: 'Nacho', by: 'u1' })
+  assert.equal(p.id, 'proximo-p1')
+  const n = normalizarEntrada(p)
+  assert.equal(n.tipo, 'proximo')
+  assert.equal(n.fecha, '2026-12-10')
+  assert.equal(n.quien, 'Nacho')
+  assert.equal(normalizarEntrada({ ...p, fecha: '10/12/2026' }).fecha, '', 'una fecha mal escrita se descarta')
+  assert.equal(normalizarEntrada({ ...p, text: '', fecha: '' }), null)
+  const v = vistaFase2([p], 'p1')
+  assert.equal(v.proximo.text, 'Llamar para presentar la propuesta')
+  assert.equal(v.entradas.length, 0)
+})
+
+const EV = {
+  veredicto: 'casi', resumen: 'Le falta una garantía.',
+  funcionaria: { valor: 'parcial', porque: 'Resuelve el dolor pero no el tiempo' },
+  razones: [{ texto: 'Conecta con su pedido', cita: 'necesito que conteste solo' }, { texto: '' }],
+  ecuacion: { resultado: { puntaje: 9, porque: 'ok' }, probabilidad: { puntaje: 2, porque: 'sin casos' }, tiempo: { puntaje: 'x' }, esfuerzo: { puntaje: 4, porque: 'poco' } },
+  precioVsValor: 'Se siente chico', objeciones: [{ objecion: 'Precio', respuesta: 'Mostrar el costo de no responder' }],
+  mejoras: ['Sumá una garantía', '', 'Nombrala por el resultado'], preguntasAntes: ['¿Cuántos mensajes recibe por día?'],
+}
+
+test('normalizarEvaluacion: acota puntajes, descarta lo vacío y rechaza un veredicto inválido', () => {
+  const e = normalizarEvaluacion(EV, { modelo: 'm', firma: 'abc' })
+  assert.equal(e.veredicto, 'casi')
+  assert.equal(e.ecuacion.resultado.puntaje, 5)
+  assert.equal(e.ecuacion.tiempo.puntaje, 3)
+  assert.equal(e.razones.length, 1)
+  assert.deepEqual(e.mejoras, ['Sumá una garantía', 'Nombrala por el resultado'])
+  assert.equal(e.firma, 'abc')
+  assert.equal(normalizarEvaluacion({ ...EV, veredicto: 'quizás' }), null)
+  assert.equal(normalizarEvaluacion(null), null)
+  assert.ok(VEREDICTOS.every((v) => ESQUEMA_EVALUACION.properties.veredicto.enum.includes(v)))
+})
+
+test('la evaluación queda desactualizada cuando se edita la propuesta', () => {
+  const base = nuevaPropuesta({ projectId: 'p1', campos: { text: 'Mi propuesta', precio: '4500' } })
+  const firma = firmaPropuesta(base)
+  const evaluada = { ...base, evaluacion: normalizarEvaluacion(EV, { firma }) }
+  assert.equal(evaluacionVigente(normalizarEntrada(evaluada)), true)
+  const editada = { ...evaluada, text: 'Mi propuesta, versión 2' }
+  assert.equal(evaluacionVigente(normalizarEntrada(editada)), false)
+  assert.equal(evaluacionVigente(normalizarEntrada(base)), false, 'sin evaluación no hay nada vigente')
+  assert.equal(firmaPropuesta(base), firmaPropuesta({ ...base, updatedAt: 'otra' }), 'la firma sólo depende de lo escrito')
 })

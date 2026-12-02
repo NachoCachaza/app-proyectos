@@ -25,6 +25,16 @@ export const MAX_NOTA = 8000
 export const MAX_TEXTO_CALL = 120000
 export const MIN_TEXTO_PEGADO = 200
 export const MAX_ITEMS = 8
+/*
+ * Las ideas de oferta y la propuesta del PM viven como notas con un `tipo` ('idea' | 'propuesta'): la tabla
+ * project_fase2 sólo admite kind nota/call/plan, así que no hace falta tocar la base. No viajan a la IA:
+ * la propuesta la escribe la persona, la app no la genera.
+ */
+export const TIPOS_NOTA = ['idea', 'propuesta', 'posible', 'proximo']
+export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing']
+export const VALORES_POSIBLE = ['auto', 'si', 'no']
+export const ESTADOS_IDEA = ['pensada', 'presentada', 'si', 'no']
+export const esNotaComun = (e) => !!e && e.kind === 'nota' && !e.tipo
 export const ESTADOS_CALL = ['pendiente', 'bajando', 'analizando', 'lista', 'error']
 
 const clip = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -192,6 +202,28 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
   }
   if (kind === 'nota') {
     const text = txt(e.text, MAX_NOTA)
+    if (e.tipo === 'idea') {
+      const estado = ESTADOS_IDEA.includes(e.estado) ? e.estado : 'pensada'
+      return text ? { ...base, text, tipo: 'idea', dolor: txt(e.dolor, 600), estado, reaccion: txt(e.reaccion, 1000) } : null
+    }
+    if (e.tipo === 'posible') {
+      if (!OFERTAS_POSIBLES.includes(e.offer)) return null
+      return { ...base, text: '', tipo: 'posible', offer: e.offer, valor: VALORES_POSIBLE.includes(e.valor) ? e.valor : 'auto', motivo: clip(e.motivo, 300) }
+    }
+    if (e.tipo === 'proximo') {
+      const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
+      const t = clip(e.text, 300)
+      if (!t && !fecha) return null
+      return { ...base, text: t, tipo: 'proximo', fecha, responsable: idLoose(e.responsable), quien: clip(e.quien, 80) }
+    }
+    if (e.tipo === 'propuesta') {
+      const extra = {
+        tipo: 'propuesta', dolor: txt(e.dolor, 1500), nombre: clip(e.nombre, 120), precio: clip(e.precio, 40),
+        formaDePago: clip(e.formaDePago, 80), plazo: clip(e.plazo, 80),
+      }
+      const evaluacion = normalizarEvaluacion(e.evaluacion)
+      return text || extra.dolor || extra.nombre ? { ...base, text, ...extra, evaluacion } : null
+    }
     return text ? { ...base, text } : null
   }
   if (kind === 'call') {
@@ -219,6 +251,115 @@ export function normalizarEntradaStore(e) {
     at: iso(e && e.at), by: null, updatedAt: iso(e && e.updatedAt), deletedAt: iso(e && e.deletedAt),
   }
 }
+
+/* ───────────────────── Evaluación de la propuesta (IA) ───────────────────── */
+
+/*
+ * La propuesta la escribe la persona. La IA sólo la evalúa: no la reescribe ni la genera. La evaluación
+ * se guarda dentro de la entrada de la propuesta, con la firma de la versión que evaluó: si después se
+ * edita la propuesta, la firma ya no coincide y la evaluación se muestra como desactualizada.
+ */
+export const VEREDICTOS = ['irresistible', 'casi', 'todavia_no']
+export const FUNCIONARIA = ['si', 'parcial', 'no']
+export const PALANCAS = ['resultado', 'probabilidad', 'tiempo', 'esfuerzo']
+
+/** Firma corta de lo que dice la propuesta (para saber si cambió desde que se evaluó). */
+export function firmaPropuesta(p) {
+  const c = p ? camposPropuesta(p) : camposPropuesta({})
+  const t = JSON.stringify([c.text, c.dolor, c.nombre, c.precio, c.formaDePago, c.plazo])
+  let h = 5381
+  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
+
+export function normalizarEvaluacion(r, { now = new Date(), modelo = null, firma = null } = {}) {
+  if (!r || typeof r !== 'object') return null
+  const veredicto = VEREDICTOS.includes(r.veredicto) ? r.veredicto : null
+  if (!veredicto) return null
+  const lista = (a, max, f) => (Array.isArray(a) ? a.map(f).filter(Boolean).slice(0, max) : [])
+  const item = (x) => (x && typeof x === 'object' && clip(x.texto, 300) ? { texto: clip(x.texto, 300), cita: clip(x.cita, 240) } : null)
+  const palanca = (x) => {
+    const n = Math.round(Number(x && x.puntaje))
+    return { puntaje: Number.isFinite(n) ? Math.min(5, Math.max(1, n)) : 3, porque: clip(x && x.porque, 300) }
+  }
+  const ec = r.ecuacion && typeof r.ecuacion === 'object' ? r.ecuacion : {}
+  return {
+    at: iso(r.at) || iso(now),
+    modelo: clip(modelo || r.modelo, 80) || null,
+    firma: clip(firma || r.firma, 40) || null,
+    veredicto,
+    resumen: clip(r.resumen, 400),
+    funcionaria: {
+      valor: FUNCIONARIA.includes(r.funcionaria && r.funcionaria.valor) ? r.funcionaria.valor : 'parcial',
+      porque: clip(r.funcionaria && r.funcionaria.porque, 500),
+    },
+    razones: lista(r.razones, 4, item),
+    ecuacion: Object.fromEntries(PALANCAS.map((k) => [k, palanca(ec[k])])),
+    precioVsValor: clip(r.precioVsValor, 500),
+    objeciones: lista(r.objeciones, 3, (x) => (x && typeof x === 'object' && clip(x.objecion, 240)
+      ? { objecion: clip(x.objecion, 240), respuesta: clip(x.respuesta, 400) } : null)),
+    mejoras: lista(r.mejoras, 4, (x) => clip(typeof x === 'string' ? x : x && x.texto, 300) || null),
+    preguntasAntes: lista(r.preguntasAntes, 4, (x) => clip(typeof x === 'string' ? x : x && x.texto, 300) || null),
+  }
+}
+
+/** ¿La evaluación guardada corresponde a la propuesta tal como está hoy? */
+export const evaluacionVigente = (p) => !!(p && p.evaluacion && p.evaluacion.firma && p.evaluacion.firma === firmaPropuesta(p))
+
+export const ESQUEMA_EVALUACION = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['veredicto', 'resumen', 'funcionaria', 'razones', 'ecuacion', 'precioVsValor', 'objeciones', 'mejoras', 'preguntasAntes'],
+  properties: {
+    veredicto: { type: 'string', enum: VEREDICTOS, description: 'irresistible: al cliente le resulta difícil decir que no; casi: le falta poco; todavia_no: hoy no la elegiría.' },
+    resumen: { type: 'string', description: 'El veredicto en una o dos oraciones.' },
+    funcionaria: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['valor', 'porque'],
+      properties: {
+        valor: { type: 'string', enum: FUNCIONARIA, description: 'Si lo lleva de donde está hoy a donde quiere llegar y lo aleja de quedarse estancado.' },
+        porque: { type: 'string', description: 'Por qué, apoyado en lo que dijo el cliente.' },
+      },
+    },
+    razones: {
+      type: 'array',
+      description: 'De 2 a 4 razones por las que le serviría, cada una atada a algo que dijo el cliente.',
+      items: {
+        type: 'object', additionalProperties: false, required: ['texto', 'cita'],
+        properties: { texto: { type: 'string' }, cita: { type: 'string', description: 'Frase corta del cliente, vacía si no hay una clara.' } },
+      },
+    },
+    ecuacion: {
+      type: 'object',
+      additionalProperties: false,
+      required: PALANCAS,
+      properties: Object.fromEntries(PALANCAS.map((k) => [k, {
+        type: 'object', additionalProperties: false, required: ['puntaje', 'porque'],
+        properties: { puntaje: { type: 'integer', description: 'De 1 (muy flojo) a 5 (muy fuerte).' }, porque: { type: 'string' } },
+      }])),
+    },
+    precioVsValor: { type: 'string', description: 'Si el precio se va a sentir chico al lado de lo que significa para él llegar a donde quiere. Si no hay precio, decirlo.' },
+    objeciones: {
+      type: 'array',
+      description: 'De 1 a 3 objeciones probables, sacadas de lo que dijo.',
+      items: { type: 'object', additionalProperties: false, required: ['objecion', 'respuesta'], properties: { objecion: { type: 'string' }, respuesta: { type: 'string' } } },
+    },
+    mejoras: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 cambios concretos que podría hacer la persona. No reescribas la propuesta.' },
+    preguntasAntes: { type: 'array', items: { type: 'string' }, description: 'Lo que conviene preguntarle al cliente antes de presentarla.' },
+  },
+}
+
+export const SISTEMA_EVALUACION = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida para dueños de negocio. Una persona del equipo escribió una propuesta para un cliente y te pide que la evalúes con honestidad. Te pasamos lo que sabemos del proyecto y del cliente, y la propuesta tal como la escribió.
+
+Reglas:
+- Vos NO escribís ni reescribís la propuesta. La escribió la persona, con su criterio. Tu trabajo es evaluarla y señalar qué cambiar.
+- Sé honesto. Si la propuesta no lleva al cliente de donde está a donde quiere llegar, decilo, aunque se pueda vender. La meta es que le haga bien al cliente.
+- No inventes datos. Cada razón y cada objeción se apoya en algo que el cliente dijo o que el proyecto deja a la vista. Si no hay cita clara, dejá la cita vacía. Los números solo si salen del contexto.
+- Para la ecuación de valor, puntuá de 1 a 5: resultado soñado (conecta con lo que realmente quiere), probabilidad percibida (hay pruebas, casos o garantía), tiempo hasta el primer resultado (corto y concreto) y esfuerzo que le pide (poco). Valor = (resultado × probabilidad) ÷ (tiempo × esfuerzo).
+- Las mejoras son concretas y accionables ("sumá una garantía de entrega", "nombrala por el resultado, no por el servicio"), nunca "mejorá el valor percibido".
+- Si la propuesta no tiene precio, decilo en precioVsValor.
+- Escribí todo en español de Argentina, corto y claro, sin tecnicismos innecesarios.`
 
 /* ───────────────────── Esquemas de respuesta de la IA ───────────────────── */
 
@@ -353,6 +494,42 @@ export function nuevaCall({ projectId, link = '', texto = '', by = null, now = n
   }
 }
 
+export function nuevaIdea({ projectId, text, dolor = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  return {
+    id: nuevoId(), projectId, kind: 'nota', tipo: 'idea', text: txt(text, MAX_NOTA), dolor: txt(dolor, 600),
+    estado: 'pensada', reaccion: '', at, by: idLoose(by), updatedAt: at, deletedAt: null,
+  }
+}
+
+/** Una sola propuesta por proyecto: la escribe la persona. Si ya existe se edita con `patch`. */
+export function nuevaPropuesta({ projectId, campos = {}, by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`propuesta-${projectId}`) ? `propuesta-${projectId}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'propuesta', ...camposPropuesta(campos), at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
+/** Lo que el PM marca a mano sobre una oferta ("sí es posible", "todavía no"). Una por proyecto y oferta. */
+export function nuevaPosible({ projectId, offer, valor = 'si', motivo = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`posible-${projectId}-${offer}`) ? `posible-${projectId}-${offer}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'posible', text: '', offer, valor, motivo: clip(motivo, 300), at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
+/** El próximo paso del proyecto: uno solo, lo carga el PM (qué, para cuándo y quién). */
+export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = null, quien = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`proximo-${projectId}`) ? `proximo-${projectId}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'proximo', text: clip(texto, 300), fecha, responsable: idLoose(responsable), quien: clip(quien, 80), at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
+export function camposPropuesta(c = {}) {
+  return {
+    text: txt(c.text, MAX_NOTA), dolor: txt(c.dolor, 1500), nombre: clip(c.nombre, 120), precio: clip(c.precio, 40),
+    formaDePago: clip(c.formaDePago, 80), plazo: clip(c.plazo, 80),
+  }
+}
+
 export function marcarBorrada(e, now = new Date()) {
   const t = iso(now)
   return { ...e, deletedAt: t, updatedAt: t }
@@ -419,14 +596,16 @@ export function hayParecida(titulo, previas = []) {
 /* ─────────────────────────────── Vistas ─────────────────────────────── */
 
 export const entradasParaPlan = (entradas) => (entradas || [])
-  .filter((e) => e && !e.deletedAt && ((e.kind === 'nota' && e.text) || (e.kind === 'call' && e.analisis)))
+  .filter((e) => e && !e.deletedAt && ((esNotaComun(e) && e.text) || (e.kind === 'call' && e.analisis)))
 
 const masNueva = (a, b) => String(b.at || b.updatedAt || '').localeCompare(String(a.at || a.updatedAt || ''))
 
 export function vistaFase2(items, projectId) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
   const plan = mias.find((e) => e.kind === 'plan') || null
-  const entradas = mias.filter((e) => (e.kind === 'nota' && e.text) || e.kind === 'call').sort(masNueva)
+  const entradas = mias.filter((e) => (esNotaComun(e) && e.text) || e.kind === 'call').sort(masNueva)
+  const ideas = mias.filter((e) => e.kind === 'nota' && e.tipo === 'idea' && e.text).sort(masNueva)
+  const propuesta = mias.filter((e) => e.kind === 'nota' && e.tipo === 'propuesta').sort(masNueva)[0] || null
   const elegibles = entradasParaPlan(mias)
   let planDesactualizado = false
   if (plan) {
@@ -435,7 +614,10 @@ export function vistaFase2(items, projectId) {
       || (e.kind === 'call' && String(e.analisis.generadaAt || '') > String(plan.generadoAt || '')))
       || plan.basadoEn.some((id) => !ids.has(id))
   }
-  return { plan, entradas, elegibles: elegibles.length, planDesactualizado }
+  const posibles = {}
+  for (const e of mias) if (e.kind === 'nota' && e.tipo === 'posible' && !posibles[e.offer]) posibles[e.offer] = e
+  const proximo = mias.filter((e) => e.kind === 'nota' && e.tipo === 'proximo').sort(masNueva)[0] || null
+  return { plan, entradas, ideas, propuesta, posibles, proximo, elegibles: elegibles.length, planDesactualizado }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya
@@ -444,7 +626,7 @@ export function lineasFase2(items, { tope = 7000 } = {}) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => !e.deletedAt)
   const plan = mias.find((e) => e.kind === 'plan')
   const calls = mias.filter((e) => e.kind === 'call' && e.analisis).sort(masNueva).slice(0, 6)
-  const notas = mias.filter((e) => e.kind === 'nota' && e.text).sort(masNueva).slice(0, 8)
+  const notas = mias.filter((e) => esNotaComun(e) && e.text).sort(masNueva).slice(0, 8)
   const L = []
   if (plan) {
     L.push(`- Plan de Fase 2 (${dia(plan.generadoAt) || 's/f'}): ${plan.porQueAhora}`)

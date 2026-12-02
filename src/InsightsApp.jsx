@@ -61,7 +61,8 @@ import { CloserNotesPanel } from './journey/CloserNotes.jsx'
 import ClarityControl from './journey/ClarityControl.jsx'
 import { NotesView, ProjectNotesBlock } from './notes/ServiceNotes.jsx'
 import { Fase2Section } from './fase2/Fase2.jsx'
-import { normalizarEntradaStore } from './lib/fase2.js'
+import { normalizarEntradaStore, puedeVerFase2 } from './lib/fase2.js'
+import TableroFase2 from './fase2/TableroFase2.jsx'
 import OportunidadesView from './oportunidades/OportunidadesView.jsx'
 import { normalizeOpportunity } from './lib/oportunidades.js'
 import { useServiceNotes } from './notes/useServiceNotes.js'
@@ -8650,6 +8651,7 @@ function Sidebar({ route, setRoute, collapsed, setCollapsed, mobile, open, onClo
     { key: 'notas', label: 'Notas', icon: I2.pencil },
     { key: 'mvps', label: 'MVPs', icon: I2.rocket, badge: newMvps },
     { key: 'oportunidades', label: 'Oportunidades', icon: I2.sparkle },
+    ...(!me || puedeVerFase2(me) ? [{ key: 'fase2', label: 'Fase 2', icon: I2.phase2 }] : []),
     { key: 'calls', label: 'Calls', icon: I2.phone },
     { key: 'encuesta', label: 'Encuesta', icon: I2.comment },
     { key: 'sops', label: 'SOP', icon: I2.doc },
@@ -9712,6 +9714,7 @@ function AppShell({ session, onLogout }) {
               {route.view === 'usuarios' && <UsuariosView onOpenProject={openProject} />}
               {route.view === 'mvps' && <MvpsView onOpenProject={openProject} />}
               {route.view === 'oportunidades' && <OportunidadesView onOpenProject={openProject} />}
+              {route.view === 'fase2' && <TableroFase2 onOpenProject={openProject} />}
               {route.view === 'encuesta' && <SurveyAdmin />}
               {route.view === 'notas' && <NotesView initialProjectId={route.projectId || null} onOpenProject={openProject} />}
               {route.view === 'project' && <ProjectDetail projectId={route.projectId} onBack={() => setRoute({ view: 'projects' })} onOpenNotes={(id) => setRoute({ view: 'notas', projectId: id })} />}

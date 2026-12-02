@@ -8,6 +8,9 @@
 //   sigue en segundo plano (EdgeRuntime.waitUntil): el resultado o el error queda en la fila.
 // POST {accion:"armar_plan", proyecto}              → Claude arma "Cómo llevarlo a Fase 2" con las
 //   notas y los análisis del proyecto; lo guarda en la fila 'plan-<proyecto>' (fase2_guardar_plan).
+// POST {accion:"evaluar_propuesta", proyecto}       → Claude EVALÚA la propuesta que escribió el PM (nota con
+//   tipo "propuesta"); no la escribe ni la reescribe. Contesta {evaluacion}: la pantalla la guarda en la
+//   entrada de la propuesta (no escribe nada en la base desde acá).
 //
 // Sólo el equipo con acceso completo: is_team() con el JWT de quien llama. Un lector (Mati, Axel)
 // ve la sección por RLS pero acá recibe 403. El token de Fathom nunca sale de acá y el texto de la
@@ -26,6 +29,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   resolverLink, mismaCall, limpiarTexto, textoDeReunion, normalizarEntrada, normalizarAnalisis, normalizarPlan,
   entradasParaPlan, ESQUEMA_CALL, ESQUEMA_PLAN, SISTEMA_CALL, SISTEMA_PLAN,
+  ESQUEMA_EVALUACION, SISTEMA_EVALUACION, normalizarEvaluacion, firmaPropuesta,
 } from '../../../src/lib/fase2.js'
 import { armarContexto, normalizeOpportunity, quedaAlRepensar, MODELO } from '../../../src/lib/oportunidades.js'
 
@@ -304,6 +308,41 @@ async function armarPlan(proyecto: string): Promise<Response> {
   return json({ ok: true, plan: guardado })
 }
 
+async function evaluarPropuesta(proyecto: string): Promise<Response> {
+  const { data: filas, error } = await db.from('project_fase2').select('id, data').eq('project_id', proyecto).is('deleted_at', null).limit(300)
+  if (error) return json({ error: 'No pude leer la sección Fase 2.' }, 500)
+  const entradas = (filas ?? []).map((f) => normalizarEntrada({ ...f.data, id: f.id })).filter(Boolean) as Array<Record<string, any>>
+  const propuesta = entradas.find((x) => x.kind === 'nota' && x.tipo === 'propuesta')
+  if (!propuesta || !String(propuesta.text || '').trim()) return json({ error: 'Guardá tu propuesta antes de evaluarla.' }, 422)
+
+  const base = entradas.filter((x) => x.kind !== 'plan' && !(x.kind === 'nota' && x.tipo === 'propuesta'))
+  const contexto = await contextoDelProyecto(proyecto, base)
+  if (contexto == null) return json({ error: 'No encontré el proyecto.' }, 404)
+
+  const campos = [
+    propuesta.dolor ? `Su dolor, según quien la escribió: ${limpiarTexto(propuesta.dolor)}` : '',
+    propuesta.nombre ? `Nombre: ${limpiarTexto(propuesta.nombre)}` : '',
+    propuesta.precio ? `Precio (USD): ${limpiarTexto(propuesta.precio)}` : 'Precio: no lo puso',
+    propuesta.formaDePago ? `Forma de pago: ${limpiarTexto(propuesta.formaDePago)}` : '',
+    propuesta.plazo ? `Plazo: ${limpiarTexto(propuesta.plazo)}` : '',
+  ].filter(Boolean).join('\n')
+
+  let r
+  try {
+    r = await pensar(
+      SISTEMA_EVALUACION, ESQUEMA_EVALUACION,
+      `Este es el proyecto:\n\n${contexto}\n\nEsta es la propuesta que escribió la persona del equipo:\n\n${limpiarTexto(propuesta.text)}\n\n${campos}\n\nEvaluála.`,
+      { maxTokens: 6000, timeoutMs: 110_000 },
+    )
+  } catch (err) {
+    const f = errorIA(err)
+    return json({ error: f.msg }, f.status)
+  }
+  const evaluacion = normalizarEvaluacion(r.datos, { now: new Date(), modelo: r.modelo, firma: firmaPropuesta(propuesta) })
+  if (!evaluacion) return json({ error: 'La IA no devolvió una evaluación clara. Probá de nuevo.' }, 422)
+  return json({ ok: true, evaluacion })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
@@ -319,6 +358,7 @@ Deno.serve(async (req) => {
       return await analizarCall(proyecto, entrada)
     }
     if (b.accion === 'armar_plan') return await armarPlan(proyecto)
+    if (b.accion === 'evaluar_propuesta') return await evaluarPropuesta(proyecto)
     return json({ error: 'Acción desconocida.' }, 400)
   } catch (e) {
     console.error('[fase2]', (e as Error).message)
