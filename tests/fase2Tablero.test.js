@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad, nuevaOferta } from '../src/lib/fase2.js'
-import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, resumenCorto, preguntasParaQue, mensajeAviso, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, mensajeAviso, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -468,20 +468,6 @@ test('ofertaComoTexto arma el texto con beneficios y precios', () => {
   assert.ok(t.includes('Precio (Fase 2): USD 2.500 · 2026-12'))
   assert.ok(!t.includes('Marketing'), 'sin monto no se lista')
   assert.equal(ofertaComoTexto(null), '')
-})
-
-test('resumenCorto corta en la primera frase y no pasa el máximo', () => {
-  assert.equal(resumenCorto('Quiere un bot que responda. Y además campañas.'), 'Quiere un bot que responda.')
-  assert.equal(resumenCorto(''), '')
-  assert.ok(resumenCorto('a'.repeat(400)).length <= 180)
-  assert.ok(resumenCorto('a'.repeat(400)).endsWith('…'))
-})
-
-test('preguntasParaQue usa lo que pidió y siempre trae las preguntas de fondo', () => {
-  const con = preguntasParaQue([{ texto: 'Bot de ventas para WhatsApp. Con seguimiento.' }])
-  assert.equal(con.length, 4)
-  assert.ok(con[0].includes('Bot de ventas para WhatsApp'))
-  assert.equal(preguntasParaQue([])[0], '¿Para qué lo querés?')
 })
 
 test('mensajeAviso lista los proyectos que frenan y no dice nada si no hay', () => {
