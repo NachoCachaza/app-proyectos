@@ -502,28 +502,6 @@ export function ofertaComoTexto(oferta, { cliente = '', precios = [] } = {}) {
   return L.join('\n')
 }
 
-/** Primera frase del texto, cortada para que se lea de un vistazo. */
-export function resumenCorto(texto, max = 180) {
-  const t = String(texto || '').replace(/\s+/g, ' ').trim()
-  if (!t) return ''
-  const f = (t.match(/^.*?[.!?](\s|$)/) || [t])[0].trim()
-  return f.length <= max ? f : `${f.slice(0, max - 1).trim()}…`
-}
-
-/**
- * Las preguntas para llegar al problema de fondo (Juan, daily del 2/12): que el cliente diga en voz alta
- * para qué lo quiere y qué cambia si lo tiene. `pedidos` = lo que pidió en las calls ({ texto }).
- */
-export function preguntasParaQue(pedidos = []) {
-  const p = (pedidos || []).map((x) => resumenCorto(x && x.texto, 70).replace(/[.…]+$/, '')).filter(Boolean)[0]
-  return [
-    p ? `Pediste "${p}": ¿para qué lo querés?` : '¿Para qué lo querés?',
-    '¿Qué te pasa hoy por no tenerlo resuelto?',
-    'Si lo tuvieras resuelto, ¿en qué te cambia el día a día? ¿Qué ganarías?',
-    'Y ese tiempo o esa plata, ¿para qué la querés?',
-  ]
-}
-
 /** El mensaje para avisar qué proyectos frenan una venta. Sin proyectos devuelve ''. */
 export function mensajeAviso(filas) {
   const fr = (filas || []).filter((f) => f.frena)
