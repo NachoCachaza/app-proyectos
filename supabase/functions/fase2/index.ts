@@ -12,6 +12,9 @@
 // POST {accion:"evaluar_oferta", proyecto, oferta:{texto, precioUsd, formaDePago}} → la IA evalúa la
 //   oferta que escribió el PM contra el deseo, A/B/C y las calls, y la devuelve: la guarda la pantalla
 //   como una versión en la fila 'tablero-<proyecto>', junto con lo demás que hace el PM.
+// POST {accion:"sugerir_oferta", proyecto, oferta:{necesita, vision, oferta, beneficios}} → "Crear oferta": la IA arma un
+//   BORRADOR de "Mi oferta" con lo que el cliente dijo en las llamadas, más ideas para mejorarla. No guarda nada: la
+//   persona lo edita y lo guarda (sólo se llenan los campos vacíos).
 // POST {accion:"armar_plan", proyecto}              → Claude arma "Cómo llevarlo a Fase 2" con las
 //   notas y los análisis del proyecto; lo guarda en la fila 'plan-<proyecto>' (fase2_guardar_plan).
 //
@@ -34,7 +37,7 @@ import {
   entradasParaPlan, ESQUEMA_CALL, ESQUEMA_PLAN, SISTEMA_CALL, SISTEMA_PLAN,
   datosDeShare, textoDeTranscripcionCopiada, textoDeCallsParaPropuesta, propuestaDeIA, ESQUEMA_PROPUESTA, SISTEMA_PROPUESTA,
   MAX_ESPERA_CALL_MS, textoDelPM, textoPreguntasPrevias, textoParaEvaluar, normalizarEvaluacion, idTablero,
-  ESQUEMA_EVALUACION, SISTEMA_EVALUACION,
+  ESQUEMA_EVALUACION, SISTEMA_EVALUACION, ESQUEMA_OFERTA_IA, SISTEMA_OFERTA_IA, normalizarSugerenciaOferta,
 } from '../../../src/lib/fase2.js'
 import { armarContexto, normalizeOpportunity, quedaAlRepensar, MODELO } from '../../../src/lib/oportunidades.js'
 
@@ -423,6 +426,40 @@ async function evaluarOferta(proyecto: string, oferta: Record<string, unknown>):
   return json({ ok: true, evaluacion, basadaEn: propuesta?.generadoAt ?? null })
 }
 
+/* "Crear oferta": un BORRADOR de los campos de "Mi oferta" a partir de las llamadas. No guarda nada: la pantalla lo
+ * muestra y la persona lo edita y lo guarda. Devuelve { sugerencia: { necesita, vision, oferta, beneficios, sugerencias } }. */
+async function sugerirOferta(proyecto: string, actual: Record<string, unknown>): Promise<Response> {
+  const { data: filas, error } = await db.from('project_fase2').select('id, data').eq('project_id', proyecto).is('deleted_at', null).limit(300)
+  if (error) return json({ error: 'No pude leer la Fase 2.' }, 500)
+  const entradas = (filas ?? []).map((f) => normalizarEntrada({ ...f.data, id: f.id })).filter(Boolean) as Array<Record<string, any>>
+  const calls = entradas.filter((x) => x.kind === 'call' && !x.deletedAt && (x.texto || x.analisis))
+  if (!calls.length) return json({ error: 'Cargá al menos una llamada antes de crear la oferta.' }, 422)
+  const contexto = await contextoDelProyecto(proyecto, entradas.filter((x) => x.kind === 'nota'))
+  if (contexto == null) return json({ error: 'No encontré el proyecto.' }, 404)
+  const conTexto = calls.filter((x) => x.texto)
+  const llamadas = conTexto.length
+    ? `Estas son las llamadas con el cliente:\n\n${textoDeCallsParaPropuesta(conTexto).slice(0, 60000)}`
+    : 'Todavía no hay texto de las llamadas: usá el análisis que figura en el proyecto.'
+  const rotulos: Array<[string, string]> = [['necesita', 'Qué necesita'], ['vision', 'Su visión'], ['oferta', 'La oferta'], ['beneficios', 'Beneficios']]
+  const escrito = rotulos
+    .map(([k, r]) => { const v = typeof actual?.[k] === 'string' ? limpiarTexto(actual[k] as string).slice(0, 2000) : ''; return v ? `${r}: ${v}` : '' })
+    .filter(Boolean).join('\n')
+  let r
+  try {
+    r = await pensar(
+      SISTEMA_OFERTA_IA, ESQUEMA_OFERTA_IA,
+      `Este es el proyecto:\n\n${contexto}\n\n---\n\n${llamadas}\n\n---\n\n${escrito ? `Lo que la persona ya escribió:\n${escrito}` : 'La persona todavía no escribió nada.'}\n\nArmá el borrador de la oferta.`,
+      { maxTokens: 4000, timeoutMs: 110_000 },
+    )
+  } catch (err) {
+    const f = errorIA(err)
+    return json({ error: f.msg }, f.status)
+  }
+  const sugerencia = normalizarSugerenciaOferta(r.datos)
+  if (!sugerencia) return json({ error: 'La IA no pudo armar el borrador. Probá de nuevo.' }, 502)
+  return json({ ok: true, sugerencia, modelo: r.modelo })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
@@ -439,6 +476,7 @@ Deno.serve(async (req) => {
     }
     if (b.accion === 'armar_plan') return await armarPlan(proyecto)
     if (b.accion === 'armar_propuesta') return await armarPropuesta(proyecto)
+    if (b.accion === 'sugerir_oferta') return await sugerirOferta(proyecto, b.oferta && typeof b.oferta === 'object' ? b.oferta : {})
     if (b.accion === 'evaluar_oferta') return await evaluarOferta(proyecto, b.oferta && typeof b.oferta === 'object' ? b.oferta : {})
     return json({ error: 'Acción desconocida.' }, 400)
   } catch (e) {

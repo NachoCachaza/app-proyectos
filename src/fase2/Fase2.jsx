@@ -97,7 +97,7 @@ const CSS = `
 @media (max-width:760px){.f2-row{flex-direction:column;gap:8px}.f2-bar .f2-go{width:100%;justify-content:center;height:44px}}
 `
 
-async function llamarFase2(supabase, body) {
+export async function llamarFase2(supabase, body) {
   if (!supabase) return { error: 'Sin conexión con la base: esto anda con la app en línea.', servidor: false }
   const { data, error } = await supabase.functions.invoke('fase2', { body })
   if (!error) return { data }

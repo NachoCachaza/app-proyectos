@@ -1293,3 +1293,50 @@ export function propuestaDeIA(datos, { basadoEn = [], now = new Date(), modelo =
   })
   return p.queVender.length || p.loQueHablaron.length ? { ...p, error: null } : null
 }
+
+/* ─── Borrador de la oferta con IA ────────────────────────────────────────── */
+
+/*
+ * "Crear oferta": la IA arma un BORRADOR de los cuatro campos de "Mi oferta" a partir de lo que el cliente dijo en
+ * las llamadas, más unas ideas para mejorarla. La oferta la escribe y la decide la persona: el borrador sólo llena
+ * lo que está vacío (rellenarOferta) y no se guarda hasta que ella lo guarde.
+ */
+export const ESQUEMA_OFERTA_IA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['necesita', 'vision', 'oferta', 'beneficios', 'sugerencias'],
+  properties: {
+    necesita: { type: 'string', description: 'El problema de fondo del cliente: qué le pasa y para qué lo quiere. 2 o 3 oraciones, no una lista de pedidos.' },
+    vision: { type: 'string', description: 'Adónde quiere llegar el cliente, con sus palabras si las dijo. 1 o 2 oraciones.' },
+    oferta: { type: 'string', description: 'Qué le ofrecemos y cómo le resuelve el problema. 3 a 5 oraciones, sin precio ni plazos.' },
+    beneficios: { type: 'array', items: { type: 'string' }, description: 'De 3 a 5 beneficios concretos, cada uno atado a algo que dijo el cliente.' },
+    sugerencias: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 ideas cortas para complementar o mejorar la oferta: algo que podría necesitar y no pidió, una garantía, una pregunta que falta hacerle, un riesgo.' },
+  },
+}
+
+export const SISTEMA_OFERTA_IA = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida para dueños de negocio y les hace el marketing. Una persona del equipo te pide un borrador de la oferta de Fase 2 para un cliente que ya nos compró. Te pasamos el proyecto, lo que se habló en las llamadas y, si ya escribió algo, lo que tiene escrito.
+
+Reglas:
+- La oferta final la escribe y la decide la persona del equipo. Vos le das un borrador y ideas, nada más.
+- Todo sale de lo que el cliente dijo o pidió. No inventes datos, precios, plazos ni resultados. Si falta algo importante, no lo rellenes: decilo en las sugerencias.
+- necesita: el problema de fondo, no la lista de pedidos. Qué le pasa al cliente y para qué quiere lo que pidió (por ejemplo, si pide un bot de ventas, quizás lo que quiere es ahorrar tiempo).
+- vision: adónde quiere llegar el cliente.
+- oferta: qué le ofrecemos y cómo le resuelve ese problema. Sin precio ni plazos.
+- beneficios: de 3 a 5, concretos, cada uno ligado a lo que dijo.
+- sugerencias: de 2 a 4 ideas cortas y accionables para complementar o mejorar la oferta.
+- Si la persona ya escribió algo, respetalo: completá lo que falta y no lo contradigas.
+- Escribí todo en español de Argentina, claro y corto, sin tecnicismos.`
+
+/** La respuesta de la IA, saneada. `beneficios` queda como texto con un beneficio por línea. null si no sirve. */
+export function normalizarSugerenciaOferta(r) {
+  if (!r || typeof r !== 'object') return null
+  const lista = (a, max, n) => (Array.isArray(a) ? a.map((x) => clip(typeof x === 'string' ? x : '', n)).filter(Boolean).slice(0, max) : [])
+  const out = {
+    necesita: txt(r.necesita, 2000),
+    vision: txt(r.vision, 2000),
+    oferta: txt(r.oferta, 3000),
+    beneficios: lista(r.beneficios, 5, 240).join('\n'),
+    sugerencias: lista(r.sugerencias, 4, 300),
+  }
+  return out.necesita || out.oferta ? out : null
+}

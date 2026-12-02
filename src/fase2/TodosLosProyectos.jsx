@@ -9,9 +9,9 @@ import {
   puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, nuevaOportunidad, nuevaOferta, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, ofertaComoTexto, mensajeAviso, FASES,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, ofertaComoTexto, mensajeAviso, rellenarOferta, FASES,
 } from '../lib/fase2Tablero.js'
-import { Fase2Section } from './Fase2.jsx'
+import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 
 /*
@@ -198,6 +198,9 @@ const CSS = `
 .tb-frenan>div{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px}
 .tb-frenan b{font-size:13.5px}
 .tb-frenan span{font-size:12px;color:var(--text-dim);overflow-wrap:anywhere}
+.tf-borrador{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.tf-borrador p{margin:0;font-size:12.5px;line-height:1.5}
+.tf-borrador .tf-link{align-self:flex-start}
 .tb-open{display:flex;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;color:var(--text);font:inherit}
 .tb-open:hover .tb-tx b{text-decoration:underline;text-underline-offset:3px}
 .tf-prox2{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:22px;align-items:start}
@@ -420,13 +423,28 @@ function ProximoPaso({ proximo, puede, store, projectId, myId, equipo }) {
   )
 }
 
-function MiOferta({ oferta, f, puede, store, projectId, myId }) {
+function MiOferta({ oferta, f, puede, store, projectId, myId, supabase }) {
   const ini = () => ({ necesita: oferta?.necesita || '', vision: oferta?.vision || '', oferta: oferta?.oferta || '', beneficios: oferta?.beneficios || '' })
   const [c, setC] = useState(ini)
   const [copiado, setCopiado] = useState(false)
+  const [pensando, setPensando] = useState(false)
+  const [errorIA, setErrorIA] = useState('')
+  const [borrador, setBorrador] = useState(null) // { llenados, sugerencias } mientras no se guarde
   useEffect(() => { setC(ini()) }, [oferta?.id, oferta?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setC((x) => ({ ...x, [k]: e.target.value }))
   const hayCambios = JSON.stringify(c) !== JSON.stringify(ini())
+  // La IA arma un borrador: sólo llena lo que está vacío y no guarda nada. La persona lo revisa y lo guarda.
+  const crear = async () => {
+    if (!puede || !supabase || pensando) return
+    setPensando(true); setErrorIA('')
+    const r = await llamarFase2(supabase, { accion: 'sugerir_oferta', proyecto: projectId, oferta: c })
+    setPensando(false)
+    const sg = r.data && r.data.sugerencia
+    if (r.error || !sg) { setErrorIA(r.error || 'La IA no devolvió nada. Probá de nuevo.'); return }
+    const { campos, llenados } = rellenarOferta(c, sg)
+    setC(campos)
+    setBorrador({ llenados, sugerencias: Array.isArray(sg.sugerencias) ? sg.sugerencias : [] })
+  }
   const vacia = !Object.values(c).some((v) => v.trim())
   const guardar = () => {
     if (!puede || vacia) return
@@ -454,9 +472,25 @@ function MiOferta({ oferta, f, puede, store, projectId, myId }) {
         {campo('beneficios', 'Beneficios', 'Uno por línea.', 70)}
         <div className="row">
           <small>{oferta ? `Guardada el ${fmtDay(oferta.updatedAt)}` : 'Todavía no escribiste la oferta'}</small>
+          {puede && <button type="button" className="tf-ghost" onClick={crear} disabled={!supabase || pensando} aria-busy={pensando}
+            title={!supabase ? 'Crear la oferta con IA anda con la app en línea' : 'La IA arma un borrador con lo que dijo el cliente en las llamadas'}>
+            {pensando ? 'Pensando…' : 'Crear oferta con IA'}</button>}
           <button type="button" className="tf-ghost" onClick={copiar} disabled={vacia}>{copiado ? 'Copiada' : 'Copiar oferta'}</button>
           {puede && <button type="button" className="tf-save" onClick={guardar} disabled={vacia || !hayCambios}>Guardar oferta</button>}
         </div>
+        {errorIA && <div className="tf-err" role="alert">{errorIA}</div>}
+        {borrador && (
+          <div className="tf-borrador" role="status">
+            <p><b>Borrador de la IA.</b> {borrador.llenados.length ? 'Llenó lo que estaba vacío; lo que ya escribiste no se tocó.' : 'Ya tenías todo escrito, así que no cambió nada.'} Revisalo y editalo: todavía no se guardó.</p>
+            {borrador.sugerencias.length > 0 && (
+              <>
+                <p className="tf-k">Ideas para mejorarla</p>
+                <ul className="tf-ul chk">{borrador.sugerencias.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              </>
+            )}
+            <button type="button" className="tf-link" onClick={() => setBorrador(null)}>Cerrar</button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -566,7 +600,7 @@ function Ficha({ f, onBack, onOpenProject, onSacar }) {
 
       <section className="tf-sec" aria-label="Mi oferta">
         <h3>Mi oferta</h3>
-        <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} />
+        <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} />
       </section>
 
       <section className="tf-sec" aria-label="Próximo paso">
