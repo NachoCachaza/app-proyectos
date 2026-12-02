@@ -9,7 +9,7 @@ import {
   puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, FASES, ESTADOS_OFERTA,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, FASES,
 } from '../lib/fase2Tablero.js'
 import { Fase2Section } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
@@ -187,12 +187,14 @@ const CSS = `
 .tb-card[draggable="true"]{cursor:grab}
 .tb-card[draggable="true"]:active{cursor:grabbing}
 .tb-card.dragging{opacity:.4}
-.tf-estado{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:0 0 22px}
-.tf-estado>div{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);min-width:0}
-.tf-estado span{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
-.tf-estado b{font-size:18px;letter-spacing:-.02em;line-height:1.2}
-.tf-estado small{font-size:11.5px;line-height:1.4;color:var(--text-dim);overflow-wrap:anywhere}
 .tb-meta{font-size:11.5px;color:var(--text-dim)}
+.tf-dev{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.tf-dev b{font-size:26px;letter-spacing:-.03em;line-height:1}
+.tf-dev span{font-size:12.5px;color:var(--text-dim)}
+.tf-det{margin:0 0 24px;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);padding:13px 16px}
+.tf-det>summary{cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-dim)}
+.tf-det[open]>summary{margin-bottom:12px;color:var(--text)}
+.tf-det .tf-box{padding:0;border-radius:0;background:none;box-shadow:none}
 .tb-chip{--c:var(--text-dim);height:24px;padding:0 9px;border-radius:999px;border:0;cursor:pointer;font-size:11px;font-weight:650;color:var(--text-dim);background:var(--bg-elevated);
   box-shadow:inset 0 0 0 1px var(--border);transition:color .18s var(--e),box-shadow .18s var(--e),background .18s var(--e)}
 .tb-chip:hover:not(:disabled){color:var(--text);box-shadow:inset 0 0 0 1px var(--c)}
@@ -249,37 +251,6 @@ function Lista({ items, vacio }) {
 
 const ESTADO_IDEA = { pensada: 'Pensada', presentada: 'La presenté', si: 'Le sirve', no: 'No le sirve' }
 const CLAVES_IDEA = ['pensada', 'presentada', 'si', 'no']
-
-function OfertaCard({ titulo, o, ex, puede, onMarcar }) {
-  const m = ESTADOS_OFERTA[o.estado]
-  const valor = ex && (ex.valor === 'si' || ex.valor === 'no') ? ex.valor : 'auto'
-  const [motivo, setMotivo] = useState(ex ? ex.motivo || '' : '')
-  useEffect(() => { setMotivo(ex ? ex.motivo || '' : '') }, [ex && ex.id, ex && ex.motivo])
-  const hecho = o.estado === 'hecho'
-  const guardarMotivo = () => { if (valor !== 'auto' && motivo !== (ex.motivo || '')) onMarcar(valor, motivo) }
-  const boton = (v, texto) => (
-    <button type="button" aria-pressed={valor === v} disabled={!puede || hecho} onClick={() => onMarcar(v, motivo)}>{texto}</button>
-  )
-  return (
-    <div className="tf-offer" style={{ '--c': `var(${m.colorVar})` }}>
-      <h4>{titulo}</h4>
-      <b>{m.label}{o.manual ? ' ✎' : ''}</b>
-      <p>{o.motivo}</p>
-      {o.manual && o.auto && <small>La app decía: {ESTADOS_OFERTA[o.auto.estado].label.toLowerCase()}. {o.auto.motivo}.</small>}
-      {puede && !hecho && (
-        <>
-          <div className="tf-seg" role="group" aria-label={`Marcar ${titulo}`}>
-            {boton('auto', 'Automático')}{boton('si', 'Sí, es posible')}{boton('no', 'Todavía no')}
-          </div>
-          {valor !== 'auto' && (
-            <input className="input tf-why" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} onBlur={guardarMotivo}
-              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} placeholder="¿Por qué? Ej.: ya lo está pensando" aria-label={`Por qué ${titulo}`} />
-          )}
-        </>
-      )}
-    </div>
-  )
-}
 
 function Ideas({ ideas, puede, store, projectId, myId }) {
   const [texto, setTexto] = useState('')
@@ -413,14 +384,7 @@ function Ficha({ f, onBack, onOpenProject }) {
     () => fichaProyecto({ project, plan, entradas: fase2Store?.items || [], llamadas, pct: f.pct }),
     [project, plan, fase2Store?.items, llamadas, f.pct],
   )
-  const marcar = (clave, valor, motivo) => {
-    if (!puede) return
-    const ex = ficha.posibles[clave]
-    if (ex) fase2Store.patch(ex.id, (x) => ({ ...x, valor, motivo: motivo ?? x.motivo ?? '', updatedAt: new Date().toISOString(), by: myId || null }))
-    else fase2Store.create(nuevaPosible({ projectId: project.id, offer: clave, valor, motivo: motivo || '', by: myId || null }))
-  }
   const d = ficha.desarrollo
-  const o = ficha.ofertas
   const b = ficha.busca
   const pr = d.proyeccion
   const hayBusca = b.resumenes.length || b.implementar.length || b.mejorar.length || b.cargar.length || b.objeciones.length || b.senales.length || b.pendientes.length || b.plan
@@ -440,31 +404,8 @@ function Ficha({ f, onBack, onOpenProject }) {
         {puede && <button type="button" className="tb-add" onClick={() => document.getElementById(`cargar-${project.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><I2.phone width={14} height={14} /> Cargar llamada</button>}
       </header>
 
-      <div className="tf-estado" role="list" aria-label="Estado del upsell">
-        <div role="listitem"><span>Etapa del upsell</span><b>{f.grupo === 'depende' ? 'Esperando la Fase 1' : etapaMeta(f.etapa).label}</b><small>{f.queSigue}</small></div>
-        <div role="listitem"><span>Llamadas</span><b>{f.nCalls}</b><small>{f.ultimaCall ? `la última: ${fmtDay(f.ultimaCall.at)}` : 'ninguna cargada todavía'}</small></div>
-        <div role="listitem"><span>Lo que se presentó</span><b>{f.nIdeasPresentadas}</b>
-          <small>{f.nIdeas ? `de ${f.nIdeas} ${f.nIdeas === 1 ? 'idea' : 'ideas'} · ${ficha.ideas.filter((i) => i.estado === 'si').length} le sirvieron` : 'sin ideas anotadas'}{f.oferta ? ` · oferta: ${f.oferta.status === 'no_quiere' ? 'no quiere' : f.oferta.status}` : ''}</small></div>
-        <div role="listitem"><span>Próximo paso</span>
-          <b style={f.proximo && f.proximo.vencido ? { color: 'var(--red)' } : undefined}>{f.proximo ? (f.proximo.fecha ? fmtDay(`${f.proximo.fecha}T12:00:00`) : 'sin fecha') : 'sin cargar'}</b>
-          <small>{f.proximo ? `${f.proximo.texto || ''}${f.proximo.quien ? ` · ${f.proximo.quien}` : ''}` : 'cargalo más abajo'}</small></div>
-      </div>
-
-      <section className="tf-sec" aria-label="Qué se le puede ofrecer">
-        <h3>Qué se le puede ofrecer</h3>
-        <p className="tf-sub">La app sugiere según cómo va el desarrollo y lo que ya se ofreció. Si sabés algo que ella no sabe (por ejemplo, que ya lo está pensando), marcalo vos: lo tuyo manda.</p>
-        <p className="tf-sum2">{o.resumen}</p>
-        <div className="tf-two">
-          <OfertaCard titulo="Fase 2" o={o.fase2} ex={ficha.posibles.fase2} puede={puede} onMarcar={(v, m) => marcar('fase2', v, m)} />
-          {o.fase3 && <OfertaCard titulo="Fase 3" o={o.fase3} ex={ficha.posibles.fase3} puede={puede} onMarcar={(v, m) => marcar('fase3', v, m)} />}
-          <OfertaCard titulo="Plan de marketing" o={o.marketing} ex={ficha.posibles.marketing} puede={puede} onMarcar={(v, m) => marcar('marketing', v, m)} />
-          <OfertaCard titulo="Mantenimiento mensual" o={o.mantenimiento} ex={ficha.posibles.mantenimiento} puede={puede} onMarcar={(v, m) => marcar('mantenimiento', v, m)} />
-        </div>
-      </section>
-
       <section className="tf-sec" aria-label="Próximo paso">
         <h3>Próximo paso</h3>
-        <p className="tf-sub">Lo cargás vos: qué sigue con este cliente, para cuándo y quién se encarga.</p>
         <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
           equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
       </section>
@@ -489,15 +430,14 @@ function Ficha({ f, onBack, onOpenProject }) {
 
       <section className="tf-sec" id={`cargar-${project.id}`} aria-label="Cargar calls y notas">
         <h3>Cargar una llamada</h3>
-        <p className="tf-sub">Pegá el link de Fathom (o el texto de la call): la IA la analiza y alimenta lo de arriba.</p>
+        <p className="tf-sub">Pegá el link de Fathom o el texto de la llamada: la IA la analiza.</p>
         <Fase2Section project={project} compact soloCalls />
       </section>
 
       <section className="tf-sec" aria-label="Lo que busca el cliente">
         <h3>Lo que busca el cliente</h3>
-        <p className="tf-sub">Sale de las calls que se cargan abajo: lo que pide, lo que lo frena y qué señales de compra mostró.</p>
         {!hayBusca ? (
-          <div className="tf-empty">Todavía no hay calls analizadas de este proyecto. Pegá abajo el link de la última call de Fathom y acá aparece lo que el cliente necesita.</div>
+          <div className="tf-empty">Todavía no hay llamadas analizadas. Cargá una más arriba y acá aparece lo que el cliente necesita.</div>
         ) : (
           <div className="tf-box">
             {b.resumenes.slice(0, 2).map((r) => (
@@ -526,55 +466,33 @@ function Ficha({ f, onBack, onOpenProject }) {
         )}
       </section>
 
-      <section className="tf-sec" aria-label="Qué necesita para seguir avanzando">
-        <h3>Qué necesita para seguir avanzando</h3>
-        <div className="tf-box">
-          {ficha.necesita.length
-            ? <ul className="tf-ul chk">{ficha.necesita.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            : <p className="tf-sub" style={{ margin: 0 }}>No hay nada pendiente que detecte la app.</p>}
-        </div>
-      </section>
-
       <section className="tf-sec" aria-label="Cómo va el desarrollo">
-        <h3>Cómo va el desarrollo y el roadmap</h3>
+        <h3>Cómo va el desarrollo</h3>
         <div className="tf-box">
-          <div>
-            <div className="tf-pbar" role="img" aria-label={`Avance ${d.pct}%`}><i style={{ width: `${Math.max(0, Math.min(100, d.pct))}%` }} /></div>
+          <div className="tf-dev"><b>{d.pct}%</b>
+            <span>
+              {d.tienePlan
+                ? `${d.tareas.hechas} de ${d.tareas.total} tareas hechas${d.tareas.bloqueadas ? ` · ${d.tareas.bloqueadas} bloqueadas` : ''}${d.proximaFecha ? ` · próxima fecha ${fmtDay(d.proximaFecha)}` : ''}`
+                : 'Sin roadmap cargado'}
+            </span>
           </div>
-          {d.tienePlan ? (
-            <div className="tf-stats">
-              <span><b>{d.tareas.hechas}</b> de {d.tareas.total} tareas hechas</span>
-              <span><b>{d.tareas.enCurso}</b> en curso</span>
-              <span><b>{d.tareas.pendientes}</b> pendientes</span>
-              <span style={d.tareas.bloqueadas ? { color: 'var(--red)' } : undefined}><b>{d.tareas.bloqueadas}</b> bloqueadas</span>
-              {d.proximaFecha && <span>Próxima fecha: <b>{fmtDay(d.proximaFecha)}</b></span>}
-            </div>
-          ) : <p className="tf-sub" style={{ margin: 0 }}>Este proyecto no tiene roadmap con tareas cargadas, así que el avance sale del dato general del proyecto.</p>}
-          <div className="tf-proy">
-            {pr.estado === 'terminado' && 'La Fase 1 está terminada.'}
-            {pr.estado === 'estimado' && <>A este ritmo, la Fase 1 termina el <b>{fmtDay(pr.fecha)}</b> (faltan unos {pr.diasRestantes} días). Es una estimación en línea recta según lo avanzado hasta hoy.</>}
-            {pr.estado === 'sin_datos' && pr.motivo}
-          </div>
+          <div className="tf-pbar" role="img" aria-label={`Avance ${d.pct}%`}><i style={{ width: `${Math.max(0, Math.min(100, d.pct))}%` }} /></div>
+          {(pr.estado === 'terminado' || pr.estado === 'estimado') && (
+            <p className="tf-sub" style={{ margin: 0 }}>{pr.estado === 'terminado' ? 'La Fase 1 está terminada.' : `A este ritmo termina aproximadamente el ${fmtDay(pr.fecha)}.`}</p>
+          )}
           {(d.bloqueos.length > 0 || d.pendientesCliente.length > 0) && (
-            <div className="tf-cols">
-              {d.bloqueos.length > 0 && (
-                <div><p className="tf-k">Bloqueadas</p>
-                  <ul className="tf-ul">{d.bloqueos.map((x, i) => <li key={i}>{x.text}{x.motivo ? <q>{x.motivo}</q> : null}</li>)}</ul></div>
-              )}
-              {d.pendientesCliente.length > 0 && (
-                <div><p className="tf-k">Lo que esperamos del cliente</p>
-                  <ul className="tf-ul">{d.pendientesCliente.map((x, i) => <li key={i}>{x.text}</li>)}</ul></div>
-              )}
-            </div>
+            <ul className="tf-ul">
+              {d.bloqueos.slice(0, 3).map((x, i) => <li key={`b${i}`}><b>Bloqueada:</b> {x.text}</li>)}
+              {d.pendientesCliente.slice(0, 3).map((x, i) => <li key={`c${i}`}><b>Espera del cliente:</b> {x.text}</li>)}
+            </ul>
           )}
         </div>
       </section>
 
-      <section className="tf-sec" aria-label="Lo que podríamos ofrecerle">
-        <h3>Su dolor y lo que podríamos ofrecerle</h3>
-        <p className="tf-sub">Anotá acá lo que se te ocurre. Después lo presentás en la call y marcás si le sirvió o no.</p>
+      <details className="tf-det">
+        <summary>Ideas para ofrecerle ({ficha.ideas.length})</summary>
         <Ideas ideas={ficha.ideas} puede={puede} store={fase2Store} projectId={project.id} myId={myId} />
-      </section>
+      </details>
     </div>
   )
 }

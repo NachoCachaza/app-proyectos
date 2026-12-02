@@ -440,7 +440,7 @@ export function Fase2Section({ project, compact = false, soloCalls = false }) {
         </div>
       )}
 
-      {!hay && (
+      {!hay && !soloCalls && (
         <div className="f2-empty">
           <div className="tx">
             <b>{puede ? 'Todavía no hay nada de la Fase 2 de este proyecto' : 'Todavía nadie cargó nada de la Fase 2 de este proyecto'}</b>
