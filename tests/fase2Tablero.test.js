@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad } from '../src/lib/fase2.js'
-import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad, nuevaOferta } from '../src/lib/fase2.js'
+import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, resumenCorto, preguntasParaQue, mensajeAviso, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -433,4 +433,63 @@ test('el CSV trae las oportunidades de las fases elegidas', () => {
   const csv = tableroACsv(filas)
   assert.ok(csv.includes('Fase 2 USD 10000 · 2026-12 · ganada'))
   assert.ok(!csv.includes('USD 500 '), 'no cuenta la de una fase en la que no está metido')
+})
+
+test('oferta escrita: una por proyecto, se normaliza y no se mezcla con las notas', async () => {
+  const { normalizarEntrada, vistaFase2 } = await import('../src/lib/fase2.js')
+  const o = nuevaOferta({ projectId: 'p1', campos: { necesita: ' Ahorrar tiempo ', oferta: 'Bot de WhatsApp', beneficios: 'Responde solo\nAgenda llamadas' } })
+  assert.equal(o.id, 'oferta-p1')
+  const n = normalizarEntrada(o)
+  assert.equal(n.tipo, 'oferta')
+  assert.equal(n.necesita, 'Ahorrar tiempo')
+  assert.equal(n.vision, '')
+  assert.equal(normalizarEntrada(nuevaOferta({ projectId: 'p1', campos: {} })), null, 'sin nada escrito no existe')
+  const v = vistaFase2([o, { id: 'n1', projectId: 'p1', kind: 'nota', text: 'una nota', at: '2026-12-01T10:00:00Z' }], 'p1')
+  assert.equal(v.oferta.oferta, 'Bot de WhatsApp')
+  assert.equal(v.entradas.length, 1)
+})
+
+test('la fila trae la oferta escrita y si el proyecto frena una venta', () => {
+  const entradas = [nuevaOferta({ projectId: 'a', campos: { oferta: 'Bot' } }), nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'b', offer: 'fase2', valor: 'si' })]
+  const { filas } = armar([proy('a', 'desarrollo'), proy('b', 'free'), proy('c', 'desarrollo')], entradas, (p) => (p.id === 'a' ? 94 : 100))
+  const por = Object.fromEntries(filas.map((f) => [f.id, f]))
+  assert.equal(por.a.miOferta.oferta, 'Bot')
+  assert.equal(por.b.miOferta, null)
+  assert.equal(por.a.frena, true, 'en obra y metido en una fase de venta')
+  assert.equal(por.b.frena, false, 'ya terminó')
+  assert.equal(por.c.frena, false, 'en obra pero no está en ninguna fase')
+})
+
+test('ofertaComoTexto arma el texto con beneficios y precios', () => {
+  const t = ofertaComoTexto({ necesita: 'Ahorrar tiempo', vision: 'Vender más', oferta: 'Bot de ventas', beneficios: '- Responde solo\n• Agenda llamadas\n\n' }, { cliente: 'Doggy', precios: [{ fase: 'Fase 2', monto: 2500, mes: '2026-12' }, { fase: 'Marketing', monto: 0, mes: '' }] })
+  assert.ok(t.startsWith('Oferta para Doggy'))
+  assert.ok(t.includes('Qué necesita:\nAhorrar tiempo'))
+  assert.ok(t.includes('- Responde solo\n- Agenda llamadas'))
+  assert.ok(t.includes('Precio (Fase 2): USD 2.500 · 2026-12'))
+  assert.ok(!t.includes('Marketing'), 'sin monto no se lista')
+  assert.equal(ofertaComoTexto(null), '')
+})
+
+test('resumenCorto corta en la primera frase y no pasa el máximo', () => {
+  assert.equal(resumenCorto('Quiere un bot que responda. Y además campañas.'), 'Quiere un bot que responda.')
+  assert.equal(resumenCorto(''), '')
+  assert.ok(resumenCorto('a'.repeat(400)).length <= 180)
+  assert.ok(resumenCorto('a'.repeat(400)).endsWith('…'))
+})
+
+test('preguntasParaQue usa lo que pidió y siempre trae las preguntas de fondo', () => {
+  const con = preguntasParaQue([{ texto: 'Bot de ventas para WhatsApp. Con seguimiento.' }])
+  assert.equal(con.length, 4)
+  assert.ok(con[0].includes('Bot de ventas para WhatsApp'))
+  assert.equal(preguntasParaQue([])[0], '¿Para qué lo querés?')
+})
+
+test('mensajeAviso lista los proyectos que frenan y no dice nada si no hay', () => {
+  const { filas } = armar([proy('a', 'desarrollo'), proy('b', 'desarrollo', { name: 'Otro' })],
+    [nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'b', offer: 'fase2', valor: 'si' })], (p) => (p.id === 'a' ? 94 : 87))
+  const m = mensajeAviso(filas)
+  assert.ok(m.includes('Hay proyectos que hay que terminar'))
+  assert.ok(m.includes('Acme (P-a): 94%') && m.includes('Acme (Otro): 87%'))
+  assert.equal(mensajeAviso(armar([proy('c', 'free')], [], () => 100).filas), '')
+  assert.ok(mensajeAviso([filas[0]]).startsWith('Hola! Hay un proyecto'))
 })

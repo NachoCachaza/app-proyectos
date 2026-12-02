@@ -222,6 +222,10 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
         estado: ESTADOS_OPORTUNIDAD.includes(e.estado) ? e.estado : 'abierta',
       }
     }
+    if (e.tipo === 'oferta') {
+      const campos = { necesita: txt(e.necesita, 2000), vision: txt(e.vision, 2000), oferta: txt(e.oferta, 3000), beneficios: txt(e.beneficios, 2000) }
+      return Object.values(campos).some(Boolean) ? { ...base, text: '', tipo: 'oferta', ...campos } : null
+    }
     if (e.tipo === 'proximo') {
       const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
       const t = clip(e.text, 300)
@@ -411,6 +415,16 @@ export function nuevaOportunidad({ projectId, offer, monto = 0, mes = '', estado
   return { id, projectId, kind: 'nota', tipo: 'oportunidad', text: '', offer, monto, mes, estado, at, by: idLoose(by), updatedAt: at, deletedAt: null }
 }
 
+/** La oferta que la persona va a presentar (la escribe ella): qué necesita, su visión, la oferta y los beneficios. Una por proyecto. */
+export function nuevaOferta({ projectId, campos = {}, by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`oferta-${projectId}`) ? `oferta-${projectId}` : nuevoId()
+  return {
+    id, projectId, kind: 'nota', tipo: 'oferta', text: '', necesita: txt(campos.necesita, 2000), vision: txt(campos.vision, 2000),
+    oferta: txt(campos.oferta, 3000), beneficios: txt(campos.beneficios, 2000), at, by: idLoose(by), updatedAt: at, deletedAt: null,
+  }
+}
+
 /** El próximo paso del proyecto: uno solo, lo carga el PM (qué, para cuándo y quién). */
 export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = null, quien = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
   const at = iso(now)
@@ -496,6 +510,7 @@ export function vistaFase2(items, projectId) {
   const posibles = {}
   for (const e of mias) if (e.kind === 'nota' && e.tipo === 'posible' && !posibles[e.offer]) posibles[e.offer] = e
   const proximo = mias.filter((e) => e.kind === 'nota' && e.tipo === 'proximo').sort(masNueva)[0] || null
+  const oferta = mias.filter((e) => e.kind === 'nota' && e.tipo === 'oferta').sort(masNueva)[0] || null
   const oportunidades = {}
   for (const e of mias) if (e.kind === 'nota' && e.tipo === 'oportunidad' && !oportunidades[e.offer]) oportunidades[e.offer] = e
   const elegibles = entradasParaPlan(mias)
@@ -506,7 +521,7 @@ export function vistaFase2(items, projectId) {
       || (e.kind === 'call' && String(e.analisis.generadaAt || '') > String(plan.generadoAt || '')))
       || plan.basadoEn.some((id) => !ids.has(id))
   }
-  return { plan, entradas, ideas, posibles, proximo, oportunidades, elegibles: elegibles.length, planDesactualizado }
+  return { plan, entradas, ideas, posibles, proximo, oportunidades, oferta, elegibles: elegibles.length, planDesactualizado }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya

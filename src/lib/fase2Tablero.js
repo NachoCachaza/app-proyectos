@@ -275,6 +275,8 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       tienePlan: !!v.plan,
       planDesactualizado: !!v.planDesactualizado,
       posibles: v.posibles,
+      miOferta: v.oferta ? { necesita: v.oferta.necesita, vision: v.oferta.vision, oferta: v.oferta.oferta, beneficios: v.oferta.beneficios, updatedAt: v.oferta.updatedAt } : null,
+      frena: grupo === 'depende' && FASES.some((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si'),
       oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
       asignadas: FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key),
       sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
@@ -466,6 +468,7 @@ export function fichaProyecto({ project, plan = null, entradas = [], llamadas = 
     stage, stageLabel: stageMeta(stage).label, grupo, ofertas, necesita, busca,
     llamadas: llamadasOrdenadas,
     ideas: v.ideas,
+    oferta: v.oferta,
     posibles: v.posibles,
     proximo: v.proximo,
     desarrollo: {
@@ -480,4 +483,55 @@ export function fichaProyecto({ project, plan = null, entradas = [], llamadas = 
     },
     etapa: v.plan ? 'plan' : analizadas.length ? 'indagando' : 'sin_hablar',
   }
+}
+
+/* ─── Oferta escrita, resumen corto y avisos ──────────────────────────────── */
+
+/** El texto de la oferta, listo para copiar o pegar en WhatsApp. `precios` = [{ fase, monto, mes }]. */
+export function ofertaComoTexto(oferta, { cliente = '', precios = [] } = {}) {
+  if (!oferta) return ''
+  const L = []
+  L.push(`Oferta${cliente ? ` para ${cliente}` : ''}`)
+  if (oferta.necesita) L.push('', 'Qué necesita:', oferta.necesita)
+  if (oferta.vision) L.push('', 'Su visión:', oferta.vision)
+  if (oferta.oferta) L.push('', 'Lo que le ofrezco:', oferta.oferta)
+  const bs = String(oferta.beneficios || '').split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean)
+  if (bs.length) L.push('', 'Beneficios:', ...bs.map((b) => `- ${b}`))
+  const ps = (precios || []).filter((x) => x && x.monto > 0)
+  if (ps.length) L.push('', ...ps.map((x) => `Precio${x.fase ? ` (${x.fase})` : ''}: USD ${x.monto.toLocaleString('es-AR')}${x.mes ? ` · ${x.mes}` : ''}`))
+  return L.join('\n')
+}
+
+/** Primera frase del texto, cortada para que se lea de un vistazo. */
+export function resumenCorto(texto, max = 180) {
+  const t = String(texto || '').replace(/\s+/g, ' ').trim()
+  if (!t) return ''
+  const f = (t.match(/^.*?[.!?](\s|$)/) || [t])[0].trim()
+  return f.length <= max ? f : `${f.slice(0, max - 1).trim()}…`
+}
+
+/**
+ * Las preguntas para llegar al problema de fondo (Juan, daily del 2/12): que el cliente diga en voz alta
+ * para qué lo quiere y qué cambia si lo tiene. `pedidos` = lo que pidió en las calls ({ texto }).
+ */
+export function preguntasParaQue(pedidos = []) {
+  const p = (pedidos || []).map((x) => resumenCorto(x && x.texto, 70).replace(/[.…]+$/, '')).filter(Boolean)[0]
+  return [
+    p ? `Pediste "${p}": ¿para qué lo querés?` : '¿Para qué lo querés?',
+    '¿Qué te pasa hoy por no tenerlo resuelto?',
+    'Si lo tuvieras resuelto, ¿en qué te cambia el día a día? ¿Qué ganarías?',
+    'Y ese tiempo o esa plata, ¿para qué la querés?',
+  ]
+}
+
+/** El mensaje para avisar qué proyectos frenan una venta. Sin proyectos devuelve ''. */
+export function mensajeAviso(filas) {
+  const fr = (filas || []).filter((f) => f.frena)
+  if (!fr.length) return ''
+  const L = fr.map((f) => `- ${f.cliente || f.proyecto}${f.cliente ? ` (${f.proyecto})` : ''}: ${Math.round(f.pct)}%`)
+  return [
+    fr.length === 1 ? 'Hola! Hay un proyecto que hay que terminar para poder presentar la Fase 2:' : 'Hola! Hay proyectos que hay que terminar para poder presentar la Fase 2:',
+    ...L,
+    'Es prioridad: la venta depende de que estén listos. ¿Cómo vamos y para cuándo?',
+  ].join('\n')
 }
