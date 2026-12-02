@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevaPosible, nuevoProximo, nuevaIdea, nuevaOportunidad, nuevaOferta } from '../src/lib/fase2.js'
-import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, mensajeAviso, rellenarOferta, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { columnasPorFase, moverDeFase, mesesDisponibles, totalesOportunidad, mesDe, ofertaComoTexto, rellenarOferta, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -449,15 +449,12 @@ test('oferta escrita: una por proyecto, se normaliza y no se mezcla con las nota
   assert.equal(v.entradas.length, 1)
 })
 
-test('la fila trae la oferta escrita y si el proyecto frena una venta', () => {
+test('la fila trae la oferta escrita', () => {
   const entradas = [nuevaOferta({ projectId: 'a', campos: { oferta: 'Bot' } }), nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'b', offer: 'fase2', valor: 'si' })]
   const { filas } = armar([proy('a', 'desarrollo'), proy('b', 'free'), proy('c', 'desarrollo')], entradas, (p) => (p.id === 'a' ? 94 : 100))
   const por = Object.fromEntries(filas.map((f) => [f.id, f]))
   assert.equal(por.a.miOferta.oferta, 'Bot')
   assert.equal(por.b.miOferta, null)
-  assert.equal(por.a.frena, true, 'en obra y metido en una fase de venta')
-  assert.equal(por.b.frena, false, 'ya terminó')
-  assert.equal(por.c.frena, false, 'en obra pero no está en ninguna fase')
 })
 
 test('ofertaComoTexto arma el texto con beneficios y precios', () => {
@@ -468,16 +465,6 @@ test('ofertaComoTexto arma el texto con beneficios y precios', () => {
   assert.ok(t.includes('Precio (Fase 2): USD 2.500 · 2026-12'))
   assert.ok(!t.includes('Marketing'), 'sin monto no se lista')
   assert.equal(ofertaComoTexto(null), '')
-})
-
-test('mensajeAviso lista los proyectos que frenan y no dice nada si no hay', () => {
-  const { filas } = armar([proy('a', 'desarrollo'), proy('b', 'desarrollo', { name: 'Otro' })],
-    [nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'b', offer: 'fase2', valor: 'si' })], (p) => (p.id === 'a' ? 94 : 87))
-  const m = mensajeAviso(filas)
-  assert.ok(m.includes('Hay proyectos que hay que terminar'))
-  assert.ok(m.includes('Acme (P-a): 94%') && m.includes('Acme (Otro): 87%'))
-  assert.equal(mensajeAviso(armar([proy('c', 'free')], [], () => 100).filas), '')
-  assert.ok(mensajeAviso([filas[0]]).startsWith('Hola! Hay un proyecto'))
 })
 
 test('rellenarOferta llena sólo lo vacío y nunca pisa lo que escribió la persona', () => {
