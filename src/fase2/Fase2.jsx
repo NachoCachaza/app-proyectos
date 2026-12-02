@@ -273,7 +273,7 @@ function Plan({ plan, desactualizado, puede, puedeIA, armando, onArmar, onOportu
   )
 }
 
-export function Fase2Section({ project, compact = false }) {
+export function Fase2Section({ project, compact = false, soloCalls = false }) {
   const { data, myId, supabase, fase2Store, opportunityStore } = useApp()
   const id = useId()
   const me = (data.team || []).find((u) => u.id === myId)
@@ -403,13 +403,13 @@ export function Fase2Section({ project, compact = false }) {
           <input id={`${id}-link`} className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Pegá el link de la call de Fathom"
             onKeyDown={(e) => { if (e.key === 'Enter') traer() }} disabled={!puedeIA} />
           <button type="button" className="f2-go" onClick={traer} disabled={!puedeIA || !link.trim()}><I2.sparkle width={15} height={15} /> Traer call</button>
-          <button type="button" className="f2-again" onClick={() => setNotando((x) => !x)} aria-expanded={notando}>Nueva nota</button>
+          {!soloCalls && <button type="button" className="f2-again" onClick={() => setNotando((x) => !x)} aria-expanded={notando}>Nueva nota</button>}
           <button type="button" className="f2-again" onClick={() => setPegar((x) => !x)} aria-expanded={pegar} disabled={!puedeIA}>Pegar el texto</button>
         </div>
       )}
       {puede && !supabase && <p className="f2-lead">Traer y analizar calls anda con la app en línea. Las notas se pueden escribir igual.</p>}
 
-      {notando && puede && (
+      {notando && puede && !soloCalls && (
         <div className="f2-box">
           <label className="f2-sr" htmlFor={`${id}-nota`}>Nota de Fase 2</label>
           <textarea id={`${id}-nota`} className="input" value={nota} maxLength={MAX_NOTA} onChange={(e) => setNota(e.target.value)} placeholder="Qué dijo, qué quiere, qué se podría hacer…" />
@@ -461,7 +461,7 @@ export function Fase2Section({ project, compact = false }) {
 
       {v.entradas.length > 0 && (
         <div className="f2-feed">
-          {v.entradas.map((e) => (e.kind === 'call'
+          {v.entradas.filter((e) => !soloCalls || e.kind === 'call').map((e) => (e.kind === 'call'
             ? <Llamada key={e.id} e={e} ahora={ahora} puede={puede} puedeIA={puedeIA} onReintentar={reintentar} onBorrar={borrar} onOportunidad={aOportunidad} />
             : (
               <article key={e.id} className="f2-nota">

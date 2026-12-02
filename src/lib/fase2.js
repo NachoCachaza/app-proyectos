@@ -25,6 +25,15 @@ export const MAX_NOTA = 8000
 export const MAX_TEXTO_CALL = 120000
 export const MIN_TEXTO_PEGADO = 200
 export const MAX_ITEMS = 8
+/*
+ * Las marcas "sí es posible", las ideas de oferta y el próximo paso viven como notas con un `tipo`
+ * ('posible' | 'idea' | 'proximo'): la tabla project_fase2 sólo admite ciertos kind, así que no hace falta
+ * tocar la base. No viajan a la IA ni se mezclan con las notas comunes (esNotaComun).
+ */
+export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing']
+export const VALORES_POSIBLE = ['auto', 'si', 'no']
+export const ESTADOS_IDEA = ['pensada', 'presentada', 'si', 'no']
+export const esNotaComun = (e) => !!e && e.kind === 'nota' && !e.tipo
 export const ESTADOS_CALL = ['pendiente', 'bajando', 'analizando', 'lista', 'error']
 
 const clip = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -194,6 +203,20 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
   if (kind === 'propuesta') return base.projectId ? { ...base, ...normalizarPropuesta(e), id: base.id, projectId: base.projectId, kind } : null
   if (kind === 'nota') {
     const text = txt(e.text, MAX_NOTA)
+    if (e.tipo === 'idea') {
+      const estado = ESTADOS_IDEA.includes(e.estado) ? e.estado : 'pensada'
+      return text ? { ...base, text, tipo: 'idea', dolor: txt(e.dolor, 600), estado, reaccion: txt(e.reaccion, 1000) } : null
+    }
+    if (e.tipo === 'posible') {
+      if (!OFERTAS_POSIBLES.includes(e.offer)) return null
+      return { ...base, text: '', tipo: 'posible', offer: e.offer, valor: VALORES_POSIBLE.includes(e.valor) ? e.valor : 'auto', motivo: clip(e.motivo, 300) }
+    }
+    if (e.tipo === 'proximo') {
+      const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
+      const t = clip(e.text, 300)
+      if (!t && !fecha) return null
+      return { ...base, text: t, tipo: 'proximo', fecha, responsable: idLoose(e.responsable), quien: clip(e.quien, 80) }
+    }
     return text ? { ...base, text } : null
   }
   if (kind === 'call') {
@@ -355,6 +378,28 @@ export function nuevaCall({ projectId, link = '', texto = '', by = null, now = n
   }
 }
 
+export function nuevaIdea({ projectId, text, dolor = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  return {
+    id: nuevoId(), projectId, kind: 'nota', tipo: 'idea', text: txt(text, MAX_NOTA), dolor: txt(dolor, 600),
+    estado: 'pensada', reaccion: '', at, by: idLoose(by), updatedAt: at, deletedAt: null,
+  }
+}
+
+/** Lo que el PM marca a mano sobre una oferta ("sí es posible", "todavía no"). Una por proyecto y oferta. */
+export function nuevaPosible({ projectId, offer, valor = 'si', motivo = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`posible-${projectId}-${offer}`) ? `posible-${projectId}-${offer}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'posible', text: '', offer, valor, motivo: clip(motivo, 300), at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
+/** El próximo paso del proyecto: uno solo, lo carga el PM (qué, para cuándo y quién). */
+export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = null, quien = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = idOk(`proximo-${projectId}`) ? `proximo-${projectId}` : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'proximo', text: clip(texto, 300), fecha, responsable: idLoose(responsable), quien: clip(quien, 80), at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
 export function marcarBorrada(e, now = new Date()) {
   const t = iso(now)
   return { ...e, deletedAt: t, updatedAt: t }
@@ -421,14 +466,18 @@ export function hayParecida(titulo, previas = []) {
 /* ─────────────────────────────── Vistas ─────────────────────────────── */
 
 export const entradasParaPlan = (entradas) => (entradas || [])
-  .filter((e) => e && !e.deletedAt && ((e.kind === 'nota' && e.text) || (e.kind === 'call' && e.analisis)))
+  .filter((e) => e && !e.deletedAt && ((esNotaComun(e) && e.text) || (e.kind === 'call' && e.analisis)))
 
 const masNueva = (a, b) => String(b.at || b.updatedAt || '').localeCompare(String(a.at || a.updatedAt || ''))
 
 export function vistaFase2(items, projectId) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
   const plan = mias.find((e) => e.kind === 'plan') || null
-  const entradas = mias.filter((e) => (e.kind === 'nota' && e.text) || e.kind === 'call').sort(masNueva)
+  const entradas = mias.filter((e) => (esNotaComun(e) && e.text) || e.kind === 'call').sort(masNueva)
+  const ideas = mias.filter((e) => e.kind === 'nota' && e.tipo === 'idea' && e.text).sort(masNueva)
+  const posibles = {}
+  for (const e of mias) if (e.kind === 'nota' && e.tipo === 'posible' && !posibles[e.offer]) posibles[e.offer] = e
+  const proximo = mias.filter((e) => e.kind === 'nota' && e.tipo === 'proximo').sort(masNueva)[0] || null
   const elegibles = entradasParaPlan(mias)
   let planDesactualizado = false
   if (plan) {
@@ -437,7 +486,7 @@ export function vistaFase2(items, projectId) {
       || (e.kind === 'call' && String(e.analisis.generadaAt || '') > String(plan.generadoAt || '')))
       || plan.basadoEn.some((id) => !ids.has(id))
   }
-  return { plan, entradas, elegibles: elegibles.length, planDesactualizado }
+  return { plan, entradas, ideas, posibles, proximo, elegibles: elegibles.length, planDesactualizado }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya
@@ -446,7 +495,7 @@ export function lineasFase2(items, { tope = 7000 } = {}) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => !e.deletedAt)
   const plan = mias.find((e) => e.kind === 'plan')
   const calls = mias.filter((e) => e.kind === 'call' && e.analisis).sort(masNueva).slice(0, 6)
-  const notas = mias.filter((e) => e.kind === 'nota' && e.text).sort(masNueva).slice(0, 8)
+  const notas = mias.filter((e) => esNotaComun(e) && e.text).sort(masNueva).slice(0, 8)
   const L = []
   if (plan) {
     L.push(`- Plan de Fase 2 (${dia(plan.generadoAt) || 's/f'}): ${plan.porQueAhora}`)
@@ -845,7 +894,7 @@ export function vistaTablero(items, projectId, now = new Date()) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
   const calls = mias.filter((e) => e.kind === 'call').sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
   const propuesta = mias.find((e) => e.kind === 'propuesta') || null
-  const notas = mias.filter((e) => e.kind === 'nota' && e.text).sort(masNueva)
+  const notas = mias.filter((e) => esNotaComun(e) && e.text).sort(masNueva)
   const bajando = calls.filter((c) => (c.estado === 'bajando' || c.estado === 'analizando') && !c.texto && !llamadaTrabada(c, now))
   const conTexto = calls.filter((c) => !!c.texto)
   const desactualizada = !!propuesta && propuesta.estado === 'lista'

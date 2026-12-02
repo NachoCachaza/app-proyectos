@@ -1,0 +1,281 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { nuevaPosible, nuevoProximo } from '../src/lib/fase2.js'
+import { tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+
+const AHORA = new Date('2026-12-02T12:00:00')
+const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
+const call = (id, projectId, at, extra = {}) => ({
+  id, projectId, kind: 'call', at, updatedAt: at, estado: 'lista', link: `https://fathom.video/calls/${id}`,
+  analisis: { resumen: 'x', generadaAt: at }, ...extra,
+})
+const nota = (id, projectId, at) => ({ id, projectId, kind: 'nota', text: 'algo', at, updatedAt: at })
+const clientes = [{ id: 'c1', name: 'Ana', company: 'Acme' }]
+const armar = (proyectos, entradas = [], progresoDe = () => 40) => tableroFase2({ proyectos, clientes, entradas, progresoDe, ahora: AHORA })
+
+test('grupoDeProyecto: obra → depende, desarrollo terminado → listo, venta nueva → en_fase2', () => {
+  assert.equal(grupoDeProyecto('onboarding'), 'depende')
+  assert.equal(grupoDeProyecto('desarrollo'), 'depende')
+  for (const k of ['free', 'plan', 'finalizado', 'anual', 'partner']) assert.equal(grupoDeProyecto(k), 'listo', k)
+  assert.equal(grupoDeProyecto('fase2'), 'en_fase2')
+  assert.equal(grupoDeProyecto('nuevo'), 'en_fase2')
+  assert.equal(grupoDeProyecto('pausado'), 'cerrado')
+  assert.equal(grupoDeProyecto('cancelado'), 'cerrado')
+})
+
+test('un proyecto en desarrollo depende de la Fase 1 y dice cuánto falta', () => {
+  const { filas } = armar([proy('a', 'desarrollo')], [], () => 70)
+  const f = filas[0]
+  assert.equal(f.grupo, 'depende')
+  assert.equal(f.puedeEntrar, 'al_cerrar')
+  assert.equal(f.deQueDepende, 'Terminar el desarrollo (70%)')
+  assert.equal(f.queSigue, 'Terminar la Fase 1 antes de ofrecer')
+  assert.equal(f.cliente, 'Acme')
+})
+
+test('onboarding depende de arrancar; internos y borrados no entran', () => {
+  const { filas } = armar([proy('a', 'onboarding'), proy('b', 'plan', { kind: 'interno' }), proy('c', 'plan', { deletedAt: '2026-11-01' })])
+  assert.equal(filas.length, 1)
+  assert.equal(filas[0].deQueDepende, 'Arrancar el desarrollo')
+})
+
+test('la etapa del upsell sale de calls, plan y anotación de upsell', () => {
+  const plan = { id: 'pl', projectId: 'b', kind: 'plan', at: '2026-11-20T10:00:00Z', generadoAt: '2026-11-20T10:00:00Z', basadoEn: ['k2'], porQueAhora: 'x' }
+  const entradas = [
+    call('k1', 'a', '2026-11-25T10:00:00Z'),
+    call('k2', 'b', '2026-11-19T10:00:00Z'), plan,
+  ]
+  const ps = [
+    proy('s', 'plan'),
+    proy('a', 'plan'),
+    proy('b', 'plan'),
+    proy('c', 'plan', { upsell: { entries: [{ id: 'u1', offer: 'fase2', status: 'ofrecido', at: '2026-11-28T10:00:00Z' }] } }),
+    proy('d', 'plan', { upsell: { entries: [{ id: 'u2', offer: 'fase2', status: 'paga', at: '2026-11-28T10:00:00Z', payDay: '2026-11-30T10:00:00Z' }] } }),
+    proy('e', 'plan', { upsell: { entries: [{ id: 'u3', offer: 'fase2', status: 'no_quiere', at: '2026-11-28T10:00:00Z' }] } }),
+    proy('f', 'fase2'),
+  ]
+  const por = Object.fromEntries(armar(ps, entradas).filas.map((f) => [f.id, f]))
+  assert.equal(por.s.etapa, 'sin_hablar')
+  assert.equal(por.a.etapa, 'indagando')
+  assert.equal(por.b.etapa, 'plan_armado')
+  assert.equal(por.c.etapa, 'presentada')
+  assert.equal(por.d.etapa, 'cerrada')
+  assert.equal(por.e.etapa, 'perdida')
+  assert.equal(por.f.etapa, 'cerrada')
+  assert.equal(por.a.queSigue, 'Armar el plan de Fase 2')
+  assert.equal(por.b.queSigue, 'Presentar la oferta al cliente')
+  assert.equal(por.a.nCalls, 1)
+  assert.equal(por.a.ultimaCall.link, 'https://fathom.video/calls/k1')
+})
+
+test('las calls que no están listas o están borradas no cuentan', () => {
+  const entradas = [
+    call('k1', 'a', '2026-11-25T10:00:00Z', { estado: 'error' }),
+    call('k2', 'a', '2026-11-26T10:00:00Z', { deletedAt: '2026-11-27T10:00:00Z' }),
+  ]
+  const f = armar([proy('a', 'plan')], entradas).filas[0]
+  assert.equal(f.nCalls, 0)
+  assert.equal(f.etapa, 'sin_hablar')
+})
+
+test('una nota sola ya cuenta como indagando', () => {
+  const f = armar([proy('a', 'plan')], [nota('n1', 'a', '2026-11-25T10:00:00Z')]).filas[0]
+  assert.equal(f.etapa, 'indagando')
+  assert.equal(f.nNotas, 1)
+})
+
+test('frío: más de 2 meses sin movimiento en un proyecto que puede ofertar y no cerró', () => {
+  const viejo = new Date(AHORA.getTime() - (DIAS_FRIO + 5) * 86400000).toISOString()
+  const reciente = new Date(AHORA.getTime() - 10 * 86400000).toISOString()
+  const { filas, totales } = armar(
+    [proy('a', 'plan'), proy('b', 'plan'), proy('c', 'desarrollo')],
+    [call('k1', 'a', viejo), call('k2', 'b', reciente), call('k3', 'c', viejo)],
+  )
+  const por = Object.fromEntries(filas.map((f) => [f.id, f]))
+  assert.equal(por.a.frio, true)
+  assert.equal(por.b.frio, false)
+  assert.equal(por.c.frio, false, 'si todavía depende de la Fase 1 no se puede ofertar: no está frío')
+  assert.equal(totales.frios, 1)
+})
+
+test('plan desactualizado cambia lo que sigue', () => {
+  const plan = { id: 'pl', projectId: 'a', kind: 'plan', at: '2026-11-01T10:00:00Z', generadoAt: '2026-11-01T10:00:00Z', basadoEn: [], porQueAhora: 'x' }
+  const f = armar([proy('a', 'plan')], [call('k1', 'a', '2026-11-20T10:00:00Z'), plan]).filas[0]
+  assert.equal(f.planDesactualizado, true)
+  assert.equal(f.queSigue, 'Rehacer el plan: hay calls o notas nuevas')
+})
+
+test('orden: primero los que pueden ofertar ya; entre los que dependen, el más avanzado primero', () => {
+  const avance = { a: 20, b: 90, c: 50 }
+  const { filas, totales } = armar(
+    [proy('a', 'desarrollo'), proy('b', 'desarrollo'), proy('c', 'plan'), proy('d', 'fase2'), proy('e', 'pausado')],
+    [], (p) => avance[p.id] ?? 0,
+  )
+  assert.deepEqual(filas.map((f) => f.id), ['c', 'b', 'a', 'd', 'e'])
+  assert.deepEqual(totales, { todos: 5, ahora: 1, dependen: 2, enFase2: 1, frios: 0, vencidos: 0 })
+})
+
+test('filtrarTablero por grupo, etapa y texto', () => {
+  const { filas } = armar([proy('a', 'desarrollo'), proy('b', 'plan', { name: 'Mi Cupón' })])
+  assert.equal(filtrarTablero(filas, { grupo: 'depende' }).length, 1)
+  assert.equal(filtrarTablero(filas, { etapa: 'sin_hablar' }).length, 2)
+  assert.equal(filtrarTablero(filas, { q: 'cupón' }).map((f) => f.id).join(), 'b')
+  assert.equal(filtrarTablero(filas, { q: 'acme' }).length, 2)
+})
+
+test('tableroACsv: BOM, comillas escapadas, sin fórmulas y respeta las filas dadas', () => {
+  const { filas } = armar([proy('a', 'plan', { name: '=SUMA(1)' }), proy('b', 'plan', { name: 'Con "comillas", y coma' })],
+    [call('k1', 'a', '2026-11-25T10:00:00Z')])
+  const csv = tableroACsv(filas)
+  assert.ok(csv.startsWith('﻿"Proyecto"'))
+  assert.ok(csv.includes('"\'=SUMA(1)"'), 'neutraliza fórmulas')
+  assert.ok(csv.includes('"Con ""comillas"", y coma"'))
+  assert.ok(csv.includes('https://fathom.video/calls/k1'))
+  assert.equal(csv.trim().split('\r\n').length, 3)
+  assert.equal(tableroACsv([filas[0]]).trim().split('\r\n').length, 2)
+})
+
+test('ofertasDe: con la Fase 1 terminada se puede ofrecer Fase 2 y marketing', () => {
+  const o = ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100, up: {}, pedidos: 2 })
+  assert.equal(o.fase2.estado, 'si')
+  assert.equal(o.marketing.estado, 'si')
+  assert.equal(o.resumen, 'Se puede ofrecer Fase 2 y plan de marketing')
+  assert.match(o.fase2.motivo, /pidió 2 cosas/)
+})
+
+test('ofertasDe: en obra, primero termina la Fase 1; cerca del final ya es "pronto"', () => {
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 30 }).fase2.estado, 'no')
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 85 }).fase2.estado, 'pronto')
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 75 }).marketing.estado, 'pronto')
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 85 }).resumen, 'Pronto: Fase 2 y plan de marketing')
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 10 }).resumen, 'Todavía no hay nada para ofrecer')
+})
+
+test('ofertasDe: lo ya aceptado, lo rechazado y los acuerdos no se vuelven a ofrecer', () => {
+  const up = { fase2: { status: 'paga' }, marketing: { status: 'no_quiere' } }
+  const o = ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100, up })
+  assert.equal(o.fase2.estado, 'hecho')
+  assert.equal(o.marketing.estado, 'no')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'anual', pct: 100 }).marketing.estado, 'hecho')
+  assert.equal(ofertasDe({ grupo: 'en_fase2', stage: 'fase2', pct: 10 }).fase2.estado, 'hecho')
+  assert.equal(ofertasDe({ grupo: 'cerrado', stage: 'pausado', pct: 50 }).fase2.estado, 'no')
+})
+
+test('pedidosDeCalls cuenta implementar + mejorar sin repetir', () => {
+  const calls = [
+    { analisis: { implementar: [{ texto: 'Bot de WhatsApp' }], mejorar: [{ texto: 'Reportes' }] } },
+    { analisis: { implementar: [{ texto: 'bot de whatsapp ' }], mejorar: [] } },
+    { analisis: null },
+  ]
+  assert.equal(pedidosDeCalls(calls), 2)
+})
+
+test('proyeccionDesarrollo: a este ritmo, cuándo termina', () => {
+  const ahora = new Date('2026-12-02T12:00:00')
+  const ini = new Date('2026-10-23T12:00:00').toISOString() // 40 días atrás
+  const p = { id: 'a', stage: 'desarrollo', lifecycle: { phase: 1, startedAt: ini } }
+  const r = proyeccionDesarrollo(p, 50, ahora)
+  assert.equal(r.estado, 'estimado')
+  assert.equal(r.diasTranscurridos, 40)
+  assert.equal(r.diasRestantes, 40)
+  assert.equal(proyeccionDesarrollo(p, 100, ahora).estado, 'terminado')
+  assert.equal(proyeccionDesarrollo(p, 2, ahora).estado, 'sin_datos')
+  assert.equal(proyeccionDesarrollo({ id: 'b', stage: 'desarrollo' }, 50, ahora).estado, 'sin_datos')
+})
+
+test('fichaProyecto: junta calls, pedidos, qué necesita y desarrollo', () => {
+  const p = proy('a', 'plan')
+  const analisis = { resumen: 'Quiere un bot que responda mensajes', generadaAt: '2026-12-01T10:00:00Z',
+    implementar: [{ texto: 'Bot que responda mensajes', cita: 'necesito que conteste solo' }], mejorar: [], cargar: [],
+    objeciones: [{ texto: 'Precio', cita: '' }], senales: [{ texto: 'Tiene presupuesto', tipo: 'presupuesto', cita: '' }], pendientes: [] }
+  const entradas = [call('k1', 'a', '2026-12-01T10:00:00Z', { titulo: 'Call Doggy', analisis })]
+  const llamadas = [{ id: 'x', titulo: 'Vieja', at: '2026-10-01T10:00:00Z' }, { id: 'y', titulo: 'Nueva', at: '2026-12-01T10:00:00Z' }]
+  const f = fichaProyecto({ project: p, entradas, llamadas, pct: 100, ahora: AHORA })
+  assert.equal(f.grupo, 'listo')
+  assert.equal(f.ofertas.fase2.estado, 'si')
+  assert.equal(f.busca.implementar[0].texto, 'Bot que responda mensajes')
+  assert.equal(f.busca.objeciones.length, 1)
+  assert.equal(f.llamadas[0].id, 'y')
+  assert.ok(f.necesita.includes('Armar el plan de Fase 2'))
+  assert.equal(f.desarrollo.tienePlan, false)
+  assert.equal(f.desarrollo.proyeccion.estado, 'terminado')
+})
+
+test('fichaProyecto: en obra con roadmap, muestra bloqueos y lo que espera del cliente', () => {
+  const plan = { weeks: [{ n: 1, tasks: [
+    { id: 't1', text: 'Login', estado: 'terminada' },
+    { id: 't2', text: 'Pagos', estado: 'bloqueada', bloqueo: { motivo: 'Falta cuenta de Stripe' } },
+    { id: 't3', text: 'Subir logo', responsable: 'cliente' },
+  ] }] }
+  const f = fichaProyecto({ project: proy('a', 'desarrollo'), plan, pct: 33, ahora: AHORA })
+  assert.equal(f.grupo, 'depende')
+  assert.equal(f.desarrollo.tareas.total, 3)
+  assert.equal(f.desarrollo.tareas.bloqueadas, 1)
+  assert.equal(f.desarrollo.pendientesCliente.length, 1)
+  assert.ok(f.necesita.some((n) => /tarea bloqueada/.test(n)))
+  assert.ok(f.necesita.some((n) => /del cliente/.test(n)))
+  assert.ok(f.necesita.includes('Terminar la Fase 1 (33%)'))
+  assert.equal(f.ofertas.fase2.estado, 'no')
+})
+
+test('lo marcado a mano manda sobre lo calculado, y se puede volver a automático', () => {
+  const base = { grupo: 'depende', stage: 'desarrollo', pct: 65 }
+  const auto = ofertasDe(base)
+  assert.equal(auto.fase2.estado, 'no')
+  const si = ofertasDe({ ...base, manual: { fase2: { valor: 'si', motivo: 'ya lo está pensando' }, marketing: { valor: 'si', motivo: '' } } })
+  assert.equal(si.fase2.estado, 'si')
+  assert.equal(si.fase2.manual, true)
+  assert.match(si.fase2.motivo, /posible: ya lo está pensando/)
+  assert.equal(si.fase2.auto.estado, 'no')
+  assert.equal(si.marketing.estado, 'si')
+  assert.equal(si.resumen, 'Se puede ofrecer Fase 2 y plan de marketing')
+  const vuelve = ofertasDe({ ...base, manual: { fase2: { valor: 'auto' } } })
+  assert.equal(vuelve.fase2.estado, 'no')
+  assert.equal(vuelve.fase2.manual, false)
+  const no = ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100, manual: { fase2: { valor: 'no', motivo: 'sin presupuesto' } } })
+  assert.equal(no.fase2.estado, 'no')
+  assert.match(no.fase2.motivo, /no por ahora: sin presupuesto/)
+})
+
+test('lo que ya está hecho no se pisa con una marca manual', () => {
+  const o = ofertasDe({ grupo: 'en_fase2', stage: 'fase2', pct: 10, manual: { fase2: { valor: 'no' } } })
+  assert.equal(o.fase2.estado, 'hecho')
+})
+
+test('Fase 3: aparece sólo cuando la Fase 2 ya está en marcha o cerrada', () => {
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100 }).fase3, null)
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 90 }).fase3, null)
+  const enObra = ofertasDe({ grupo: 'en_fase2', stage: 'fase2', pct: 40 })
+  assert.equal(enObra.fase3.estado, 'no')
+  assert.match(enObra.fase3.motivo, /terminar la Fase 2 \(40%\)/)
+  assert.equal(ofertasDe({ grupo: 'en_fase2', stage: 'fase2', pct: 85 }).fase3.estado, 'pronto')
+  assert.equal(ofertasDe({ grupo: 'en_fase2', stage: 'fase2', pct: 40, manual: { fase3: { valor: 'si', motivo: 'ya pide más' } } }).fase3.estado, 'si')
+  const cerradaF2 = ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100, up: { fase2: { status: 'paga' } } })
+  assert.equal(cerradaF2.fase3.estado, 'si')
+})
+
+test('las marcas manuales viajan por vistaFase2 y no se mezclan con las notas', () => {
+  const entradas = [nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si', motivo: 'ya lo piensa', now: new Date('2026-12-01T10:00:00Z') })]
+  const { filas } = armar([proy('a', 'desarrollo')], entradas, () => 65)
+  assert.equal(filas[0].ofertas.fase2.estado, 'si')
+  assert.equal(filas[0].ofertas.fase2.manual, true)
+  assert.equal(filas[0].nNotas, 0)
+  const ficha = fichaProyecto({ project: proy('a', 'desarrollo'), entradas, pct: 65, ahora: AHORA })
+  assert.equal(ficha.ofertas.fase2.estado, 'si')
+  assert.equal(ficha.posibles.fase2.valor, 'si')
+})
+
+test('próximo paso: aparece en la fila, marca vencido y cuenta en el resumen y el CSV', () => {
+  const entradas = [
+    nuevoProximo({ projectId: 'a', texto: 'Presentar la propuesta', fecha: '2026-12-01', responsable: 'u1', quien: 'Nacho' }),
+    nuevoProximo({ projectId: 'b', texto: 'Llamar', fecha: '2026-12-20', quien: 'Fede' }),
+  ]
+  const { filas, totales } = armar([proy('a', 'plan'), proy('b', 'plan'), proy('c', 'plan')], entradas)
+  const por = Object.fromEntries(filas.map((f) => [f.id, f]))
+  assert.equal(por.a.proximo.vencido, true)
+  assert.equal(por.b.proximo.vencido, false)
+  assert.equal(por.c.proximo, null)
+  assert.equal(totales.vencidos, 1)
+  const csv = tableroACsv(filas)
+  assert.ok(csv.includes('Presentar la propuesta') && csv.includes('2026-12-01') && csv.includes('Nacho'))
+})
