@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevaPosible, nuevoProximo } from '../src/lib/fase2.js'
-import { tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
+import { columnasPorFase, FASES, tableroFase2, filtrarTablero, tableroACsv, grupoDeProyecto, DIAS_FRIO, ofertasDe, proyeccionDesarrollo, fichaProyecto, pedidosDeCalls } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-02T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -278,4 +278,43 @@ test('próximo paso: aparece en la fila, marca vencido y cuenta en el resumen y 
   assert.equal(totales.vencidos, 1)
   const csv = tableroACsv(filas)
   assert.ok(csv.includes('Presentar la propuesta') && csv.includes('2026-12-01') && csv.includes('Nacho'))
+})
+
+test('Mantenimiento mensual: se ofrece a lo terminado que no lo paga; lo demás no', () => {
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'free', pct: 100 }).mantenimiento.estado, 'si')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'finalizado', pct: 100 }).mantenimiento.estado, 'si')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'plan', pct: 100 }).mantenimiento.estado, 'hecho')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'anual', pct: 100 }).mantenimiento.estado, 'hecho')
+  assert.equal(ofertasDe({ grupo: 'depende', stage: 'desarrollo', pct: 95 }).mantenimiento.estado, 'no')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'free', pct: 100, up: { plan: { status: 'paga' } } }).mantenimiento.estado, 'hecho')
+  assert.equal(ofertasDe({ grupo: 'listo', stage: 'free', pct: 100, up: { plan: { status: 'no_quiere' } } }).mantenimiento.estado, 'no')
+  const o = ofertasDe({ grupo: 'listo', stage: 'free', pct: 100 })
+  assert.equal(o.resumen, 'Se puede ofrecer Fase 2, plan de marketing y mantenimiento mensual')
+})
+
+test('las fases elegidas a mano arman las columnas; lo sugerido no entra solo', () => {
+  const entradas = [
+    nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }),
+    nuevaPosible({ projectId: 'a', offer: 'marketing', valor: 'si' }),
+    nuevaPosible({ projectId: 'c', offer: 'fase2', valor: 'auto' }),
+  ]
+  const { filas } = armar([proy('a', 'free'), proy('b', 'free'), proy('c', 'free')], entradas, () => 100)
+  const por = Object.fromEntries(filas.map((f) => [f.id, f]))
+  assert.deepEqual(por.a.asignadas, ['fase2', 'marketing'])
+  assert.deepEqual(por.b.asignadas, [])
+  assert.deepEqual(por.c.asignadas, [], 'un "auto" no cuenta como elegido')
+  assert.ok(por.b.sugeridas.includes('fase2') && por.b.sugeridas.includes('mantenimiento'))
+  assert.ok(!por.a.sugeridas.includes('fase2'), 'lo ya elegido deja de ser sugerencia')
+  const cols = columnasPorFase(filas)
+  assert.deepEqual(cols.fase2.map((f) => f.id), ['a'])
+  assert.deepEqual(cols.marketing.map((f) => f.id), ['a'])
+  assert.deepEqual(cols.sinAsignar.map((f) => f.id).sort(), ['b', 'c'])
+  assert.deepEqual(cols.fase3, [])
+  assert.equal(FASES.length, 4)
+})
+
+test('el CSV lleva las fases elegidas', () => {
+  const entradas = [nuevaPosible({ projectId: 'a', offer: 'fase2', valor: 'si' }), nuevaPosible({ projectId: 'a', offer: 'mantenimiento', valor: 'si' })]
+  const { filas } = armar([proy('a', 'free')], entradas, () => 100)
+  assert.ok(tableroACsv(filas).includes('Fase 2 + Mantenimiento mensual'))
 })
