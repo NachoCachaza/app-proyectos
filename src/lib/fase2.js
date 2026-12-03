@@ -512,10 +512,24 @@ export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = 
 }
 
 /** Una semilla de una reunión (`callId`) o suelta. Las de la IA llevan el id derivado de la llamada y el texto. */
-export function nuevaSemilla({ projectId, callId = '', texto, origen = 'manual', reaccion = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+export function nuevaSemilla({ projectId, callId = '', texto, origen = 'manual', reaccion = '', llevadaAt = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
   const at = iso(now)
   const id = origen === 'ia' && callId ? idSemilla(callId, texto) : nuevoId()
-  return { id, projectId, kind: 'nota', tipo: 'semilla', text: '', texto: clip(texto, 240), callId, origen, reaccion, llevadaAt: '', at, by: idLoose(by), updatedAt: at, deletedAt: null }
+  return { id, projectId, kind: 'nota', tipo: 'semilla', text: '', texto: clip(texto, 240), callId, origen, reaccion, llevadaAt, at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
+/**
+ * Suma una semilla que gustó a "La oferta que le voy a presentar": una línea con viñeta al final. Si esa línea ya
+ * está no la repite, y respeta el tope de 3000 caracteres del campo (si no entra, devuelve el texto como estaba).
+ */
+export const MAX_OFERTA_NOTA = 3000
+export function sumarALaOferta(actual, texto) {
+  const linea = `• ${clip(texto, 240)}`
+  const base = typeof actual === 'string' ? actual.replace(/\s+$/, '') : ''
+  if (linea.length < 3) return base
+  if (base.split('\n').some((l) => l.trim() === linea)) return base
+  const nuevo = base ? `${base}\n${linea}` : linea
+  return nuevo.length > MAX_OFERTA_NOTA ? base : nuevo
 }
 
 export const idSeguimiento = (projectId) => `seguimiento-${projectId}`

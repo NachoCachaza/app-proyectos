@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: resumen y "Llevar a mi oferta" — parte 2 de 3 (pedido de Nacho)
+- Arriba de las reuniones, un **resumen**: **Entra en** (las fases asignadas; si no hay, "Posible X" o "Sugerido: X"; si no, "Sin definir"), **Se ofrece** (las semillas con Gustó) y **No se ofrece** (las que No gustó). Sale de las reacciones: si se cambia una, el resumen cambia.
+- En cada semilla con Gustó, **Llevar a mi oferta**: suma una línea con viñeta al campo "Oferta" de Mi oferta (sin repetirla ni pasar el tope de 3000) y la marca "Ya está en tu oferta". Queda un aviso con **Deshacer** unos 7 segundos, que devuelve el texto anterior.
+- Sin migración ni redeploy: `sumarALaOferta` en `fase2.js` y la pantalla en `src/fase2/Semillas.jsx`. Ojo: si se está editando Mi oferta sin guardar, al llevar una semilla ese texto sin guardar se pisa.
+- Todavía no: mover "Ideas para ofrecerle" y ordenar "Último contacto" (parte 3).
+- Probado: `npm test` (289) y `npm run build`; navegador en modo local a 1440 (llevar, ver la línea en Mi oferta, deshacer). Sin ver a 375 ni con llamadas reales.
+
 ## 2026-12-03 · Fase 2: "En qué está" con reuniones y semillas — parte 1 de 3 (pedido de Nacho)
 - En "En qué está", debajo del estado y del posible destino, **Reuniones y semillas**: una línea por reunión (llamada ya analizada, la más nueva abierta) con "N semillas · M gustaron". Al abrirla, cada semilla tiene **Gustó / No gustó** (tocar de nuevo saca la reacción). Abajo se puede sumar una semilla a mano, a una reunión o "Sin reunión" (queda en "Otras semillas").
 - Las semillas las **propone la IA**: salen del análisis de cada llamada (lo que hay que implementar y mejorar), sin tocar la función `fase2` ni redesplegar. No se guardan hasta que alguien marca una reacción: ahí se crea una nota `semilla` con id derivado de la llamada y el texto (`idSemilla`), así la misma semilla no se duplica.
