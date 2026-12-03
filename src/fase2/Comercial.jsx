@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { I2 } from '../ui/icons2.jsx'
 import { fmtDay, agoText } from '../lib/stores.js'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
-import { MOTIVOS_PERDIDA, usd } from '../lib/fase2.js'
+import { MOTIVOS_PERDIDA, usd, sumarContacto } from '../lib/fase2.js'
 import { COMERCIAL, FASES, comercialMeta, repasoDelDia, repartoComercial, DIAS_REPASO } from '../lib/fase2Tablero.js'
 
 /*
@@ -102,6 +102,16 @@ export const CSS_COMERCIAL = `
 .cm-contacto{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:end}
 .cm-contacto .input{height:34px;font-size:12.5px}
 .cm-contacto .tf-lbl{font-size:11px}
+.cm-ayuda{margin:-2px 0 0;font-size:12px;color:var(--text-dim)}
+.cm-anotar{display:flex;gap:8px}
+.cm-anotar .input{flex:1;min-width:0}
+.cm-hist{display:grid;gap:2px;padding-top:2px}
+.cm-hist summary{cursor:pointer;font-size:12px;color:var(--text-dim);padding:4px 0}
+.cm-h-fila{display:flex;align-items:baseline;gap:8px;font-size:12.5px;line-height:1.5;padding:3px 0}
+.cm-h-dia{flex:none;color:var(--text-faint);font-size:11.5px;min-width:46px}
+.cm-h-est{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;color:var(--text-dim)}
+.cm-h-est i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.cm-h-tx{min-width:0;overflow-wrap:anywhere}
 .cm-perdio{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:10px 13px;border-radius:12px;font-size:13px;line-height:1.5;background:var(--bg-elevated);box-shadow:inset 3px 0 0 var(--red),inset 0 0 0 1px var(--border)}
 .cm-perdio b{font-weight:650}
 .cm-dlg textarea{width:100%;min-height:76px;resize:vertical}
@@ -287,18 +297,36 @@ export function DialogoPerdido({ f, onClose, onConfirmar }) {
 
 const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
+function FilaHistorial({ h }) {
+  const m = h.estado ? comercialMeta(h.estado) : null
+  return (
+    <div className="cm-h-fila">
+      <span className="cm-h-dia">{fmtDay(`${h.at}T12:00:00`)}</span>
+      {m ? <span className="cm-h-est" style={{ '--c': `var(${m.colorVar})` }}><i aria-hidden="true" />{m.label}</span> : null}
+      <span className="cm-h-tx">{h.texto}</span>
+    </div>
+  )
+}
+
 export function SeguimientoFicha({ f, puede, onEstado, onContacto, onMotivo }) {
   const s = f.seguimiento
   const [fecha, setFecha] = useState(s?.contactoAt || '')
-  const [hablado, setHablado] = useState(s?.hablado || '')
-  useEffect(() => { setFecha(s?.contactoAt || ''); setHablado(s?.hablado || '') }, [s?.contactoAt, s?.hablado])
+  const [hablado, setHablado] = useState('')
+  useEffect(() => { setFecha(s?.contactoAt || '') }, [s?.contactoAt])
+  const historial = s?.historial || []
   const guardar = (campos = {}) => {
-    const n = { contactoAt: fecha, hablado: hablado.trim(), ...campos }
-    // Anotar qué se habló sin poner el día lo deja en hoy: es lo que pasa casi siempre.
-    if (n.hablado && !n.contactoAt) n.contactoAt = hoyIso()
-    if (n.contactoAt === (s?.contactoAt || '') && n.hablado === (s?.hablado || '')) return
+    const n = { contactoAt: fecha, ...campos }
+    if (n.contactoAt === (s?.contactoAt || '')) return
     setFecha(n.contactoAt)
-    onContacto(f, n)
+    onContacto(f, { contactoAt: n.contactoAt, hablado: s?.hablado || '', historial })
+  }
+  // Cada vez que se anota qué se habló queda una entrada con el día y el estado en que estaba la venta.
+  const anotar = () => {
+    const texto = hablado.trim()
+    if (!puede || !texto) return
+    const dia = fecha || hoyIso()
+    setFecha(dia); setHablado('')
+    onContacto(f, { contactoAt: dia, hablado: texto, historial: sumarContacto(historial, { at: dia, estado: f.comercial, texto }) })
   }
   const c = f.contacto
   return (
@@ -315,6 +343,7 @@ export function SeguimientoFicha({ f, puede, onEstado, onContacto, onMotivo }) {
           {puede && <button type="button" className="tf-link" style={{ color: 'var(--accent)' }} onClick={() => onMotivo(f)}>{f.perdida.label ? 'Cambiar el motivo' : 'Anotar el motivo'}</button>}
         </div>
       )}
+      <p className="cm-ayuda">{comercialMeta(f.comercial).ayuda}</p>
       <div className="cm-contacto">
         <div>
           <label className="tf-lbl" htmlFor={`cm-f-${f.id}`}>Último contacto</label>
@@ -323,10 +352,24 @@ export function SeguimientoFicha({ f, puede, onEstado, onContacto, onMotivo }) {
         </div>
         <div>
           <label className="tf-lbl" htmlFor={`cm-h-${f.id}`}>Qué se habló</label>
-          <input id={`cm-h-${f.id}`} className="input" value={hablado} maxLength={300} disabled={!puede} placeholder="Ej.: le interesa sumar pagos, espera el precio"
-            onChange={(e) => setHablado(e.target.value)} onBlur={() => guardar()} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          <div className="cm-anotar">
+            <input id={`cm-h-${f.id}`} className="input" value={hablado} maxLength={300} disabled={!puede} placeholder="Ej.: le interesa sumar pagos, espera el precio"
+              onChange={(e) => setHablado(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') anotar() }} />
+            <button type="button" className="tf-save" disabled={!puede || !hablado.trim()} onClick={anotar}>Anotar</button>
+          </div>
         </div>
       </div>
+      {historial.length > 0 && (
+        <div className="cm-hist" aria-label="Últimos contactos">
+          {historial.slice(0, 3).map((h, i) => <FilaHistorial key={`${h.at}-${i}`} h={h} />)}
+          {historial.length > 3 && (
+            <details>
+              <summary>Ver todo ({historial.length})</summary>
+              {historial.slice(3).map((h, i) => <FilaHistorial key={`${h.at}-${i}`} h={h} />)}
+            </details>
+          )}
+        </div>
+      )}
       <p className="cm-l" style={{ whiteSpace: 'normal' }}>
         {c.dias == null ? 'Todavía no hay ningún contacto registrado.' : <>Último movimiento con el cliente: {agoText(c.dias)}{FUENTE[c.fuente] ? ` ${FUENTE[c.fuente]}` : ''}.</>}
       </p>

@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: estados con su significado e historial de contactos — parte 1 de 5 (pedido de Nacho)
+- Se saca el estado **Esperando entrega** (no tenía sentido). Lo que ya estaba marcado así se lee como "Propuesta enviada". Quedan: Sin hablar, En seguimiento, Propuesta enviada, Ganado, Perdido y En pausa, y debajo del selector una línea dice qué significa el elegido (ej.: en seguimiento = seguimos hablando para concretar la propuesta).
+- **Último contacto** pasa a ser un historial: al escribir "Qué se habló" y tocar **Anotar** (o Enter) se suma una entrada con el día, el estado en que estaba la venta y el texto. Se ven las últimas 3 y el resto en "Ver todo". Cambiar sólo la fecha sigue funcionando como antes y no suma entrada.
+- Sin migración ni redeploy: `historial` (hasta 30 entradas) vive en la nota `seguimiento` existente; `hablado` y `contactoAt` siguen guardando el último.
+- Plan de las otras 4 partes: Oportunidad más estética y sin Próximo paso; Mi oferta con los 4 campos renombrados; Call analizada numerada con semillas adentro; guía de ofertas estilo Hormozi para la IA.
+- Probado: `npm test` (294, 5 casos nuevos en `tests/fase2-historial.test.js`) y `npm run build`; navegador en modo local a 1440 (anotar dos contactos, ver estado y texto, significado del estado). Sin ver a 375 ni con datos reales.
+
 ## 2026-12-03 · Fase 2: ideas dentro de las semillas y contacto más chico — parte 3 de 3 (pedido de Nacho)
 - "Ideas para ofrecerle" ya no es una sección aparte al final: las ideas que ya estaban cargadas aparecen en **Otras ideas**, dentro de Reuniones y semillas, con **Gustó / No gustó**. Se leen así: sí = Gustó, no = No gustó, pensada o presentada = sin reacción. Tocar un botón cambia el `estado` de la idea (sacar la reacción la deja en "pensada"). Lo que dijo el cliente y el dolor que resuelve se ven debajo, y se puede borrar.
 - Las ideas con Gustó o No gustó cuentan en el resumen (Se ofrece / No se ofrece). Idea nueva = semilla a mano (el formulario viejo de ideas se sacó).

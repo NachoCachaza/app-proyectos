@@ -58,13 +58,12 @@ export const grupoMeta = (k) => GRUPOS.find((g) => g.key === k) || GRUPOS[0]
  * `abierto` = todavía hay una venta que empujar: son los que se repasan cada día.
  */
 export const COMERCIAL = [
-  { key: 'sin_hablar', label: 'Sin hablar', colorVar: '--text-dim', abierto: true },
-  { key: 'seguimiento', label: 'En seguimiento', colorVar: '--blue', abierto: true },
-  { key: 'propuesta', label: 'Propuesta enviada', colorVar: '--violet', abierto: true },
-  { key: 'esperando', label: 'Esperando entrega', colorVar: '--yellow', abierto: true },
-  { key: 'ganado', label: 'Ganado', colorVar: '--green', abierto: false },
-  { key: 'perdido', label: 'Perdido', colorVar: '--red', abierto: false },
-  { key: 'pausa', label: 'En pausa', colorVar: '--text-faint', abierto: false },
+  { key: 'sin_hablar', label: 'Sin hablar', colorVar: '--text-dim', abierto: true, ayuda: 'Todavía no hablamos de una propuesta.' },
+  { key: 'seguimiento', label: 'En seguimiento', colorVar: '--blue', abierto: true, ayuda: 'Seguimos hablando para concretar la propuesta.' },
+  { key: 'propuesta', label: 'Propuesta enviada', colorVar: '--violet', abierto: true, ayuda: 'Ya la mandé y espero la respuesta del cliente.' },
+  { key: 'ganado', label: 'Ganado', colorVar: '--green', abierto: false, ayuda: 'Se cerró esta venta.' },
+  { key: 'perdido', label: 'Perdido', colorVar: '--red', abierto: false, ayuda: 'El cliente no la tomó.' },
+  { key: 'pausa', label: 'En pausa', colorVar: '--text-faint', abierto: false, ayuda: 'Se frenó por ahora; se retoma más adelante.' },
 ]
 export const comercialMeta = (k) => COMERCIAL.find((e) => e.key === k) || COMERCIAL[0]
 
