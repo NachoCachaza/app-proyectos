@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: ideas dentro de las semillas y contacto más chico — parte 3 de 3 (pedido de Nacho)
+- "Ideas para ofrecerle" ya no es una sección aparte al final: las ideas que ya estaban cargadas aparecen en **Otras ideas**, dentro de Reuniones y semillas, con **Gustó / No gustó**. Se leen así: sí = Gustó, no = No gustó, pensada o presentada = sin reacción. Tocar un botón cambia el `estado` de la idea (sacar la reacción la deja en "pensada"). Lo que dijo el cliente y el dolor que resuelve se ven debajo, y se puede borrar.
+- Las ideas con Gustó o No gustó cuentan en el resumen (Se ofrece / No se ofrece). Idea nueva = semilla a mano (el formulario viejo de ideas se sacó).
+- "Último contacto" y "Qué se habló" quedan en una línea más chica (campos de 34 px, etiquetas más finas, "Qué se habló" sin el "en una línea").
+- Sin migración ni redeploy: las ideas siguen siendo las mismas notas `tipo: 'idea'`.
+- Probado: `npm test` (289) y `npm run build`; navegador en modo local a 1440 con tres ideas sembradas (se ven en Otras ideas, el resumen las suma y cambiar la reacción guarda el estado). Sin ver a 375 ni con datos reales.
+
 ## 2026-12-03 · Fase 2: resumen y "Llevar a mi oferta" — parte 2 de 3 (pedido de Nacho)
 - Arriba de las reuniones, un **resumen**: **Entra en** (las fases asignadas; si no hay, "Posible X" o "Sugerido: X"; si no, "Sin definir"), **Se ofrece** (las semillas con Gustó) y **No se ofrece** (las que No gustó). Sale de las reacciones: si se cambia una, el resumen cambia.
 - En cada semilla con Gustó, **Llevar a mi oferta**: suma una línea con viñeta al campo "Oferta" de Mi oferta (sin repetirla ni pasar el tope de 3000) y la marca "Ya está en tu oferta". Queda un aviso con **Deshacer** unos 7 segundos, que devuelve el texto anterior.

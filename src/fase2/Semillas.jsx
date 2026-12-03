@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { I2 } from '../ui/icons2.jsx'
 import { fmtDay } from '../lib/stores.js'
-import { nuevaSemilla, nuevaOferta, reunionesYSemillas, sumarALaOferta } from '../lib/fase2.js'
+import { nuevaSemilla, nuevaOferta, reunionesYSemillas, sumarALaOferta, marcarBorrada } from '../lib/fase2.js'
 import { FASES } from '../lib/fase2Tablero.js'
 
 /*
@@ -50,6 +50,7 @@ export const CSS_SEMILLAS = `
 .sm-ya{font-size:12px;color:var(--green)}
 .sm-msg{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--text-dim)}
 .sm-msg button{border:0;background:none;padding:0;cursor:pointer;font-size:12.5px;font-weight:650;color:var(--accent);text-decoration:underline}
+.sm-borrar{border:0;background:none;padding:0;cursor:pointer;font-size:11.5px;color:var(--text-faint);text-decoration:underline}
 .sm-act{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 @media (max-width:640px){.sm-res>div{grid-template-columns:1fr;gap:3px}.sm-act{align-items:flex-start}.sm-add{grid-template-columns:1fr}.sm-row{grid-template-columns:1fr}}
 `
@@ -60,21 +61,23 @@ const tituloReunion = (r) => {
 }
 const cuenta = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 
-function Fila({ s, puede, onReaccion, onLlevar }) {
+function Fila({ s, puede, onReaccion, onLlevar, onBorrar }) {
   return (
     <div className="sm-row">
       <div>
         <p>{s.texto}</p>
-        {s.cita ? <small title={s.cita}>“{s.cita}”</small> : null}
+        {s.cita ? <small title={s.cita}>{s.esIdea ? 'Dijo el cliente: ' : ''}“{s.cita}”</small> : null}
+        {s.esIdea && s.dolor ? <small title={s.dolor}>Dolor que resuelve: {s.dolor}</small> : null}
       </div>
       <div className="sm-act">
         <div className="sm-rx" role="group" aria-label={`Qué pasó con: ${s.texto}`}>
           <button type="button" className="g" aria-pressed={s.reaccion === 'gusto'} disabled={!puede} onClick={() => onReaccion(s, 'gusto')}>Gustó</button>
           <button type="button" className="n" aria-pressed={s.reaccion === 'no_gusto'} disabled={!puede} onClick={() => onReaccion(s, 'no_gusto')}>No gustó</button>
         </div>
-        {s.reaccion === 'gusto' && (s.llevadaAt
+        {s.reaccion === 'gusto' && !s.esIdea && (s.llevadaAt
           ? <span className="sm-ya">✓ Ya está en tu oferta</span>
           : puede ? <button type="button" className="sm-llevar" onClick={() => onLlevar(s)}>Llevar a mi oferta</button> : null)}
+        {s.esIdea && puede && onBorrar ? <button type="button" className="sm-borrar" onClick={() => onBorrar(s)}>Borrar</button> : null}
       </div>
     </div>
   )
@@ -110,14 +113,29 @@ function Resumen({ f, v }) {
   )
 }
 
-export function Reuniones({ items, projectId, puede, store, myId, f }) {
-  const v = useMemo(() => reunionesYSemillas(items, projectId), [items, projectId])
+// Las ideas viejas ("Ideas para ofrecerle") se leen como semillas: sí = Gustó, no = No gustó, el resto sin reacción.
+const RX_IDEA = { si: 'gusto', no: 'no_gusto' }
+const ideaComoSemilla = (i) => ({ id: i.id, texto: i.text, cita: i.reaccion || '', reaccion: RX_IDEA[i.estado] || '', llevadaAt: '', esIdea: true, dolor: i.dolor || '' })
+
+export function Reuniones({ items, projectId, puede, store, myId, f, ideas = [] }) {
+  const base = useMemo(() => reunionesYSemillas(items, projectId), [items, projectId])
+  const otrasIdeas = useMemo(() => ideas.map(ideaComoSemilla), [ideas])
+  const v = useMemo(() => ({
+    ...base,
+    gustaron: [...base.gustaron, ...otrasIdeas.filter((x) => x.reaccion === 'gusto')],
+    noGustaron: [...base.noGustaron, ...otrasIdeas.filter((x) => x.reaccion === 'no_gusto')],
+  }), [base, otrasIdeas])
   const [texto, setTexto] = useState('')
   const [destino, setDestino] = useState('')
 
   const reaccionar = (s, reaccion, callId) => {
     if (!puede) return
     const nueva = s.reaccion === reaccion ? '' : reaccion
+    if (s.esIdea) {
+      const estado = nueva === 'gusto' ? 'si' : nueva === 'no_gusto' ? 'no' : 'pensada'
+      store.patch(s.id, (x) => ({ ...x, estado, updatedAt: new Date().toISOString() }))
+      return
+    }
     if ((store.items || []).some((x) => x.id === s.id)) {
       store.patch(s.id, (x) => ({ ...x, kind: 'nota', tipo: 'semilla', reaccion: nueva, updatedAt: new Date().toISOString(), by: myId || null }))
     } else store.create(nuevaSemilla({ projectId, callId, texto: s.texto, origen: 'ia', reaccion: nueva, by: myId || null }))
@@ -173,7 +191,7 @@ export function Reuniones({ items, projectId, puede, store, myId, f }) {
         </div>
       )}
 
-      {!hayReuniones && v.otras.length === 0 && (
+      {!hayReuniones && v.otras.length === 0 && otrasIdeas.length === 0 && (
         <p className="sm-vacio">Todavía no hay semillas. Cargá una llamada y la IA propone lo que se plantó en ella, o sumá una a mano.</p>
       )}
 
@@ -195,6 +213,17 @@ export function Reuniones({ items, projectId, puede, store, myId, f }) {
             <span className="sm-n">{cuenta(v.otras.length, 'semilla', 'semillas')}</span>
           </summary>
           {v.otras.map((s) => <Fila key={s.id} s={s} puede={puede} onReaccion={(x, rx) => reaccionar(x, rx, '')} onLlevar={llevar} />)}
+        </details>
+      )}
+
+      {otrasIdeas.length > 0 && (
+        <details className="sm-det">
+          <summary>
+            <span className="sm-t"><I2.chevR width={12} height={12} aria-hidden="true" /><span>Otras ideas</span></span>
+            <span className="sm-n">{cuenta(otrasIdeas.length, 'idea', 'ideas')}</span>
+          </summary>
+          {otrasIdeas.map((s) => <Fila key={s.id} s={s} puede={puede} onReaccion={(x, rx) => reaccionar(x, rx, '')} onLlevar={llevar}
+            onBorrar={(x) => store.patch(x.id, (y) => marcarBorrada(y))} />)}
         </details>
       )}
 
