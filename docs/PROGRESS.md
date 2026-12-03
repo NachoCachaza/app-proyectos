@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: Mi oferta con los campos en el orden de la venta — parte 3 de 5 (pedido de Nacho)
+- Los cuatro campos de **Mi oferta** pasan a este orden y con estos nombres: **Visión del cliente** (qué quiere lograr con una Fase 2), **Su problema** (qué necesita y cuál es su problema o sus problemas), **La oferta que pensé** y **Beneficios de la oferta** (uno por línea, en base a su problema). Antes la visión iba segunda.
+- "Copiar oferta" sigue el mismo orden ("Su visión:", "Su problema:", "Lo que le ofrezco:", "Beneficios:").
+- Sólo cambian los nombres y el orden: se guardan en los mismos campos de siempre, así que lo ya escrito no se mueve ni se pierde. Sin migración ni redeploy.
+- Probado: `npm test` (294, se actualizó el texto esperado de la oferta copiada) y `npm run build`; navegador en modo local a 1440 (nombres y orden leídos de la página). Sin ver a 375.
+
 ## 2026-12-03 · Fase 2: Oportunidad más clara y sin Próximo paso — parte 2 de 5 (pedido de Nacho)
 - **Oportunidad:** el nombre de la fase ("Fase 2") va grande con su punto de color; abajo, tres botones de color para cómo va (**Abierta / Vendida / No se cerró**); y a la derecha una tarjeta aparte con el **total** en grande (USD 8.000, por ejemplo). Con un pago es el precio editable; con varias cuotas es la suma. "Cuándo se cobra" queda igual: pagos 1, 2, 3, 4 o 6 con el día y el monto de cada cuota.
 - **Próximo paso** se saca de la ficha. Para que no queden avisos que no se pueden arreglar: las tarjetas ya no dicen "Sin próximo paso" y el punto de "para repasar" sólo salta por paso vencido (si ya había uno cargado) o por más de dos semanas sin contacto. El orden del repaso del día se ajusta igual.

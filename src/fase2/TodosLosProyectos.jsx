@@ -451,10 +451,10 @@ function MiOferta({ oferta, f, puede, store, projectId, myId, supabase }) {
   return (
     <div className="tf-box">
       <div className="tf-form">
-        {campo('necesita', 'Qué necesita y cuál es su problema', 'Con tus palabras: lo que necesita de verdad y por qué.', 70)}
-        {campo('vision', 'Su visión', 'Adónde quiere llegar.', 56)}
-        {campo('oferta', 'La oferta que le voy a presentar', 'Qué le ofrezco y cómo le resuelve el problema.', 90)}
-        {campo('beneficios', 'Beneficios', 'Uno por línea.', 70)}
+        {campo('vision', 'Visión del cliente', 'Qué quiere lograr con una Fase 2: adónde quiere llegar.', 70)}
+        {campo('necesita', 'Su problema', 'Qué necesita y cuál es su problema (o sus problemas), con tus palabras.', 70)}
+        {campo('oferta', 'La oferta que pensé', 'Qué le voy a presentar y cómo le resuelve el problema.', 90)}
+        {campo('beneficios', 'Beneficios de la oferta', 'Uno por línea, en base a su problema.', 70)}
         <div className="row">
           <small>{oferta ? `Guardada el ${fmtDay(oferta.updatedAt)}` : 'Todavía no escribiste la oferta'}</small>
           {puede && <button type="button" className="tf-ghost" onClick={crear} disabled={!supabase || pensando} aria-busy={pensando}
