@@ -3,7 +3,7 @@ import { I2 } from '../ui/icons2.jsx'
 import { fmtDay, agoText } from '../lib/stores.js'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 import { MOTIVOS_PERDIDA, usd } from '../lib/fase2.js'
-import { COMERCIAL, comercialMeta, repasoDelDia, repartoComercial, DIAS_REPASO } from '../lib/fase2Tablero.js'
+import { COMERCIAL, FASES, comercialMeta, repasoDelDia, repartoComercial, DIAS_REPASO } from '../lib/fase2Tablero.js'
 
 /*
  * Estado comercial de cada cliente (daily del 03/12): el chip que se cambia desde la tarjeta, el motivo
@@ -26,6 +26,13 @@ export const CSS_COMERCIAL = `
 .cm-l.warn,.cm-l.warn b{color:var(--yellow)}
 .cm-l.bad,.cm-l.bad b{color:var(--red)}
 .cm-l.off{color:var(--text-faint)}
+.cm-dest{display:grid;justify-items:start;gap:5px;min-width:0}
+.cm-dest .cm-chip{flex:none}
+.cm-dest .cm-l{max-width:100%}
+.cm-dest .cm-chip.sug{--c:var(--text-faint);background:none;border-style:dashed;font-weight:600;color:var(--text-dim)}
+.cm-dest-box{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.cm-sug{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--text-dim)}
+.cm-sug button{height:26px;padding:0 10px;border:0;border-radius:8px;cursor:pointer;font-size:12px;font-weight:650;color:var(--accent);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
 .cm-card-top{display:flex;align-items:center;gap:8px;min-width:0}
 .cm-stage{min-width:0;font-size:11.5px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-flag{width:8px;height:8px;border-radius:50%;flex:none;background:var(--yellow);box-shadow:0 0 0 3px var(--yellow-soft)}
@@ -162,6 +169,54 @@ export function LineaContacto({ f }) {
     <span className={`cm-l${viejo ? ' warn' : ''}`} title={c.texto || undefined}>
       <b>{agoText(c.dias).replace(/^./, (x) => x.toUpperCase())}</b>{detalle ? <> · {detalle}</> : null}
     </span>
+  )
+}
+
+const faseMeta = (k) => FASES.find((x) => x.key === k)
+
+/** En "Sin asignar": a qué fase iría el proyecto y por qué. Lo elegido va lleno; lo que sólo sugiere la app, punteado. */
+export function LineaDestino({ f }) {
+  const d = f.destino
+  const m = faseMeta(d.key || d.sugerido)
+  const lleno = !!d.key
+  return (
+    <div className="cm-dest">
+      <span className={`cm-chip${lleno ? '' : ' sug'}`} style={m ? { '--c': `var(${m.colorVar})` } : undefined}>
+        <i aria-hidden="true" /><span>{lleno ? `Posible ${m.corta}` : m ? `Sugerido: ${m.corta}` : 'Sin definir'}</span>
+      </span>
+      {d.motivo ? <span className="cm-l" title={d.motivo}>{d.motivo}</span> : null}
+    </div>
+  )
+}
+
+/** En la ficha: elegir el posible destino (a mano), escribir por qué, y aplicar lo que sugiere la app si se quiere. */
+export function DestinoFicha({ f, puede, onDestino }) {
+  const d = f.destino
+  const [motivo, setMotivo] = useState(d.motivo)
+  useEffect(() => { setMotivo(d.motivo) }, [d.motivo])
+  const sug = !d.key && d.sugerido ? faseMeta(d.sugerido) : null
+  return (
+    <div className="cm-dest-box">
+      <label className="tf-lbl" style={{ margin: 0 }}>Posible destino</label>
+      <div className="cm-seg" role="group" aria-label="Posible destino">
+        <button type="button" aria-pressed={!d.key} disabled={!puede} onClick={() => { if (d.key) onDestino(f, { destino: '', destinoMotivo: motivo.trim() }) }}><i aria-hidden="true" />Sin definir</button>
+        {FASES.map((x) => (
+          <button key={x.key} type="button" aria-pressed={d.key === x.key} disabled={!puede} style={{ '--c': `var(${x.colorVar})` }}
+            onClick={() => { if (d.key !== x.key) onDestino(f, { destino: x.key, destinoMotivo: motivo.trim() }) }}><i aria-hidden="true" />{x.corta}</button>
+        ))}
+      </div>
+      {sug && puede && (
+        <p className="cm-sug">Sugerido por la app: <b>{sug.label}</b>
+          <button type="button" onClick={() => onDestino(f, { destino: sug.key, destinoMotivo: motivo.trim() })}>Aplicar</button></p>
+      )}
+      <div>
+        <label className="tf-lbl" htmlFor={`cm-d-${f.id}`}>Por qué, en una línea</label>
+        <input id={`cm-d-${f.id}`} className="input" value={motivo} maxLength={160} disabled={!puede} placeholder="Ej.: falta cerrar la app, el cliente ya pidió pagos"
+          onChange={(e) => setMotivo(e.target.value)}
+          onBlur={() => { if (motivo.trim() !== d.motivo) onDestino(f, { destino: d.key, destinoMotivo: motivo.trim() }) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+      </div>
+    </div>
   )
 }
 

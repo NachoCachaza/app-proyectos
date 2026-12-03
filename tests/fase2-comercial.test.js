@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevoSeguimiento, nuevoProximo, nuevaPosible, nuevaOportunidad, normalizarEntrada, vistaFase2, esNotaComun, entradasParaPlan } from '../src/lib/fase2.js'
-import { tableroFase2, totalesOportunidad, repasoDelDia, repartoComercial, estadoComercial, ultimoContacto, tableroACsv, COLUMNAS_CSV, DIAS_REPASO } from '../src/lib/fase2Tablero.js'
+import { tableroFase2, totalesOportunidad, repasoDelDia, repartoComercial, estadoComercial, destinoPosible, ultimoContacto, tableroACsv, COLUMNAS_CSV, DIAS_REPASO } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-03T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -114,4 +114,30 @@ test('la plata abierta de un cliente perdido pasa a perdida sin tocar la propues
   assert.equal(totalesOportunidad(perdido).perdida, 3000)
   assert.equal(perdido[0].abiertaUsd, 0)
   assert.equal(perdido[0].oportunidades.fase2.estado, 'abierta')
+})
+
+test('el posible destino sólo queda si es una de las fases, y el motivo se recorta', () => {
+  const e = normalizarEntrada(seg('a', { destino: 'marketing', destinoMotivo: 'Pidió ayuda con anuncios' }))
+  assert.equal(e.destino, 'marketing')
+  assert.equal(e.destinoMotivo, 'Pidió ayuda con anuncios')
+  assert.equal(normalizarEntrada(seg('a', { destino: 'inventado' })).destino, '')
+  assert.equal(normalizarEntrada(seg('a', { destinoMotivo: 'x'.repeat(500) })).destinoMotivo.length <= 160, true)
+  assert.equal(vistaFase2([e], 'a').seguimiento.destino, 'marketing')
+})
+
+test('destinoPosible: lo elegido manda y la app sólo sugiere, sin cambiar nada', () => {
+  assert.deepEqual(destinoPosible({ seguimiento: { destino: 'fase3', destinoMotivo: 'Espera el cierre' }, sugeridas: ['fase2'] }),
+    { key: 'fase3', motivo: 'Espera el cierre', manual: true, sugerido: '' })
+  assert.deepEqual(destinoPosible({ seguimiento: null, sugeridas: ['fase2', 'marketing'] }), { key: '', motivo: '', manual: false, sugerido: 'fase2' })
+  assert.deepEqual(destinoPosible({}), { key: '', motivo: '', manual: false, sugerido: '' })
+})
+
+test('en el tablero cada fila trae su posible destino y un proyecto sin elegir sigue en Sin asignar', () => {
+  const filas = armar([proy('a', 'desarrollo'), proy('b', 'desarrollo')], [seg('a', { destino: 'mantenimiento', destinoMotivo: 'Ya terminó' })]).filas
+  const a = filas.find((f) => f.id === 'a')
+  const b = filas.find((f) => f.id === 'b')
+  assert.equal(a.destino.key, 'mantenimiento')
+  assert.equal(a.destino.manual, true)
+  assert.equal(b.destino.key, '')
+  assert.deepEqual(a.asignadas, [])
 })

@@ -11,7 +11,7 @@ import {
 import {
   tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
 } from '../lib/fase2Tablero.js'
-import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
+import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, LineaDestino, DestinoFicha, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
 import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 
@@ -527,7 +527,7 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
   )
 }
 
-function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo }) {
+function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDestino }) {
   const { data, myId, plans, fase2Store, supabase } = useApp()
   const project = f.project
   const me = (data.team || []).find((u) => u.id === myId)
@@ -587,6 +587,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo }) {
       <section className="tf-sec" aria-label="En qué está">
         <h3>En qué está</h3>
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
+        {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
       </section>
 
       <section className="tf-sec" aria-label="Próximo paso">
@@ -691,7 +692,7 @@ function Tarjeta({ f, desde, puede, onAbrir, onEstado }) {
         <EstadoChip f={f} puede={puede} onEstado={onEstado} />
         <span className="cm-stage">{f.stageLabel}{f.grupo === 'depende' ? ` ${Math.round(f.pct)}%` : ''}</span>
       </div>
-      <LineaContacto f={f} />
+      {desde === 'sinAsignar' ? <LineaDestino f={f} /> : <LineaContacto f={f} />}
       <LineaProximo f={f} />
     </article>
   )
@@ -781,6 +782,14 @@ export default function TodosLosProyectos({ onOpenProject }) {
     avisar('Contacto guardado', () => guardarSeg(f.id, antes))
   }
 
+  const cambiarDestino = (f, { destino, destinoMotivo }) => {
+    if (!puede) return
+    const s = f.seguimiento
+    const antes = { destino: (s && s.destino) || '', destinoMotivo: (s && s.destinoMotivo) || '' }
+    guardarSeg(f.id, { destino, destinoMotivo })
+    avisar(`${nombre(f)}: ${destino ? `posible ${(FASES.find((x) => x.key === destino) || {}).corta}` : 'destino sin definir'}`, () => guardarSeg(f.id, antes))
+  }
+
   const alternar = (f, clave, entra) => {
     if (!puede) return
     const ex = f.posibles[clave]
@@ -836,7 +845,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   if (elegida) {
     return (
       <>
-        <Ficha f={elegida} onBack={() => setSel(null)} onOpenProject={onOpenProject} onEstado={cambiarEstado} onContacto={cambiarContacto} onMotivo={setPerdiendo} />
+        <Ficha f={elegida} onBack={() => setSel(null)} onOpenProject={onOpenProject} onEstado={cambiarEstado} onContacto={cambiarContacto} onMotivo={setPerdiendo} onDestino={cambiarDestino} />
         {extras}
       </>
     )
