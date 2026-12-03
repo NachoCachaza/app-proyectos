@@ -688,7 +688,6 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
           <p>{f.cliente ? `${f.proyecto} · ` : ''}{ficha.stageLabel} · {d.pct}% de avance{d.diasDesarrollo != null && d.diasDesarrollo >= 0 ? ` · ${d.diasDesarrollo} días de desarrollo` : ''}</p>
         </div>
         <button type="button" className="tf-dl" onClick={() => onOpenProject(project.id)}>Abrir el proyecto <I2.arrowRight width={13} height={13} /></button>
-        {puede && <button type="button" className="tb-add" onClick={() => document.getElementById(`cargar-${project.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><I2.phone width={14} height={14} /> Cargar llamada</button>}
       </header>
 
       <section className="tf-sec" aria-label="En qué está">
@@ -696,13 +695,10 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
         {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
       </section>
-
-      <section className="tf-sec" aria-label="Próximo paso">
-        <h3>Próximo paso</h3>
-        <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
-          equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
+      <section className="tf-sec" aria-label="Mi oferta">
+        <h3>Mi oferta</h3>
+        <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} />
       </section>
-
       <section className="tf-sec" aria-label="Oportunidad">
         <h3>Oportunidad</h3>
         <div className="tf-box">
@@ -713,17 +709,15 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
             ))}
         </div>
       </section>
-
-      <section className="tf-sec" aria-label="Mi oferta">
-        <h3>Mi oferta</h3>
-        <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} />
+      <section className="tf-sec" aria-label="Próximo paso">
+        <h3>Próximo paso</h3>
+        <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
+          equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
       </section>
-
       <section className="tf-sec" aria-label="Grupo de WhatsApp">
         <h3>Grupo de WhatsApp</h3>
         <ChatGrupo supabase={supabase} grupo={f.grupoWa} />
       </section>
-
       <section className="tf-sec" aria-label="Últimas llamadas">
         <h3>Últimas llamadas</h3>
         <div className="tf-box">
@@ -741,13 +735,11 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
             )}
         </div>
       </section>
-
-      <section className="tf-sec" id={`cargar-${project.id}`} aria-label="Cargar calls y notas">
-        <h3>Cargar una llamada</h3>
+      <section className="tf-sec" aria-label="Call analizada">
+        <h3>Call analizada</h3>
         <p className="tf-sub">Pegá el link de Fathom o el texto de la llamada: la IA la analiza.</p>
         <Fase2Section project={project} compact soloCalls />
       </section>
-
       <section className="tf-sec" aria-label="Cómo va el desarrollo">
         <h3>Cómo va el desarrollo</h3>
         <div className="tf-box">
