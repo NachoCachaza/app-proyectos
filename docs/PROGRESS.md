@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: Oportunidad más clara y sin Próximo paso — parte 2 de 5 (pedido de Nacho)
+- **Oportunidad:** el nombre de la fase ("Fase 2") va grande con su punto de color; abajo, tres botones de color para cómo va (**Abierta / Vendida / No se cerró**); y a la derecha una tarjeta aparte con el **total** en grande (USD 8.000, por ejemplo). Con un pago es el precio editable; con varias cuotas es la suma. "Cuándo se cobra" queda igual: pagos 1, 2, 3, 4 o 6 con el día y el monto de cada cuota.
+- **Próximo paso** se saca de la ficha. Para que no queden avisos que no se pueden arreglar: las tarjetas ya no dicen "Sin próximo paso" y el punto de "para repasar" sólo salta por paso vencido (si ya había uno cargado) o por más de dos semanas sin contacto. El orden del repaso del día se ajusta igual.
+- Sin migración ni redeploy; los próximos pasos que ya estaban cargados quedan guardados.
+- Probado: `npm test` (294, se actualizaron los dos tests de repaso) y `npm run build`; navegador en modo local a 1440 con dos cuotas. Sin ver a 375 ni con datos reales.
+
 ## 2026-12-03 · Fase 2: estados con su significado e historial de contactos — parte 1 de 5 (pedido de Nacho)
 - Se saca el estado **Esperando entrega** (no tenía sentido). Lo que ya estaba marcado así se lee como "Propuesta enviada". Quedan: Sin hablar, En seguimiento, Propuesta enviada, Ganado, Perdido y En pausa, y debajo del selector una línea dice qué significa el elegido (ej.: en seguimiento = seguimos hablando para concretar la propuesta).
 - **Último contacto** pasa a ser un historial: al escribir "Qué se habló" y tocar **Anotar** (o Enter) se suma una entrada con el día, el estado en que estaba la venta y el texto. Se ven las últimas 3 y el resto en "Ver todo". Cambiar sólo la fecha sigue funcionando como antes y no suma entrada.

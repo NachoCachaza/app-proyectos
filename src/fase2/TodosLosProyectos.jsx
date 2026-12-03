@@ -234,6 +234,23 @@ const CSS = `
 .tb-tile span{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
 .tb-tile b{font-size:20px;letter-spacing:-.02em;line-height:1.15;color:var(--c)}
 .tb-tile small{font-size:11.5px;color:var(--text-dim)}
+.tf-opf{display:flex;align-items:stretch;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.tf-opf-izq{display:grid;gap:12px;align-content:center;min-width:0}
+.tf-opf-t{display:flex;align-items:center;gap:10px;margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.tf-opf-t i{width:10px;height:10px;border-radius:50%;background:var(--fc)}
+.tf-opf-est{display:inline-flex;gap:6px;flex-wrap:wrap}
+.tf-opf-est button{height:30px;padding:0 13px;border:0;border-radius:999px;cursor:pointer;font-size:12.5px;font-weight:650;color:var(--text-dim);background:var(--card);box-shadow:inset 0 0 0 1px var(--border);transition:color .2s var(--e),background .2s var(--e),transform .16s var(--e)}
+.tf-opf-est button:hover:not(:disabled){color:var(--text)}
+.tf-opf-est button:active:not(:disabled){transform:scale(.96)}
+.tf-opf-est button:disabled{cursor:default;opacity:.6}
+.tf-opf-est .e-abierta[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--blue) 16%,var(--card));box-shadow:inset 0 0 0 1.5px var(--blue)}
+.tf-opf-est .e-ganada[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--green) 16%,var(--card));box-shadow:inset 0 0 0 1.5px var(--green)}
+.tf-opf-est .e-perdida[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--red) 14%,var(--card));box-shadow:inset 0 0 0 1.5px var(--red)}
+.tf-opf-tot{display:grid;gap:4px;align-content:center;min-width:190px;padding:14px 18px;border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,var(--card));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 55%,var(--border))}
+.tf-opf-tot label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.tf-opf-tot input{width:100%;min-width:0;border:0;outline:0;background:transparent;padding:0;font:inherit;font-size:30px;font-weight:700;letter-spacing:-.02em;color:var(--text);font-variant-numeric:tabular-nums}
+.tf-opf-tot input:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.tf-opf-tot input::placeholder{color:var(--text-faint)}
 .tf-op{display:grid;grid-template-columns:130px minmax(120px,1fr) minmax(140px,1fr);gap:10px;align-items:end}
 .tf-op+.tf-op{margin-top:10px}
 .tf-cobro{display:grid;gap:10px;margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
@@ -541,17 +558,25 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
   const falta = objetivo != null ? objetivo - suma : 0
   return (
     <div>
-      <div className="tf-op">
-        <b>{fase.label}</b>
-        <div><label className="tf-lbl" htmlFor={`${id}-m`}>{n === 1 ? 'Precio (USD)' : 'Total (USD)'}</label>
+      <div className="tf-opf" style={{ '--fc': `var(${fase.colorVar})` }}>
+        <div className="tf-opf-izq">
+          <h4 className="tf-opf-t"><i aria-hidden="true" />{fase.label}</h4>
+          <div className="tf-opf-est" role="group" aria-label={`Cómo va ${fase.label}`}>
+            {ESTADOS_OPORTUNIDAD.map((k) => (
+              <button key={k} type="button" className={`e-${k}`} aria-pressed={estado === k} disabled={!puede}
+                onClick={() => { if (estado !== k) { setEstado(k); guardar({ estado: k }) } }}>
+                {k === 'abierta' ? 'Abierta' : k === 'ganada' ? 'Vendida' : 'No se cerró'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="tf-opf-tot">
+          <label htmlFor={`${id}-m`}>{n === 1 ? 'Precio' : 'Total'} (USD)</label>
           {n === 1
-            ? <input id={`${id}-m`} type="number" min="0" step="100" className="input" value={monto} disabled={!puede} placeholder="0"
+            ? <input id={`${id}-m`} type="number" min="0" step="100" value={monto} disabled={!puede} placeholder="0"
               onChange={(e) => setMonto(e.target.value)} onBlur={() => persistir(filas, monto)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-            : <input id={`${id}-m`} className="input" value={suma.toLocaleString('es-AR')} readOnly />}</div>
-        <div><label className="tf-lbl" htmlFor={`${id}-e`}>Cómo salió</label>
-          <select id={`${id}-e`} className="input" value={estado} disabled={!puede} onChange={(e) => { setEstado(e.target.value); guardar({ estado: e.target.value }) }}>
-            {ESTADOS_OPORTUNIDAD.map((k) => <option key={k} value={k}>{k === 'abierta' ? 'Abierta' : k === 'ganada' ? 'Cerrada (vendida)' : 'No se cerró'}</option>)}
-          </select></div>
+            : <input id={`${id}-m`} value={suma.toLocaleString('es-AR')} readOnly />}
+        </div>
       </div>
       <div className="tf-cobro" role="group" aria-label={`Cuándo se cobra ${fase.label}`}>
         <div className="tf-cobro-top">
@@ -661,11 +686,6 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
               <OportunidadFila key={x.key} fase={x} o={f.oportunidades[x.key]} puede={puede} store={fase2Store} projectId={project.id} myId={myId} />
             ))}
         </div>
-      </section>
-      <section className="tf-sec" aria-label="Próximo paso">
-        <h3>Próximo paso</h3>
-        <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
-          equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
       </section>
       <section className="tf-sec" aria-label="Grupo de WhatsApp">
         <h3>Grupo de WhatsApp</h3>
@@ -963,7 +983,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
           </div>
           <p className="tf-note">
             Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen). El punto de color marca a los
-            que hay que repasar: sin próximo paso o sin contacto hace más de dos semanas.
+            que hay que repasar: sin contacto hace más de dos semanas.
           </p>
         </>
       )}

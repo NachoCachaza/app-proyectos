@@ -147,7 +147,7 @@ export const CSS_COMERCIAL = `
 `
 
 const FUENTE = { whatsapp: 'por WhatsApp', call: 'en una call', anotado: '' }
-const MOTIVO_ATENCION = { sin_proximo: 'no tiene próximo paso', vencido: 'el próximo paso está vencido', sin_contacto: `más de ${DIAS_REPASO} días sin contacto` }
+const MOTIVO_ATENCION = { vencido: 'el próximo paso está vencido', sin_contacto: `más de ${DIAS_REPASO} días sin contacto` }
 export const porQueRepasar = (f) => f.atencion.map((k) => MOTIVO_ATENCION[k]).join(' y ')
 
 /* ─────────────────────────── Piezas de la tarjeta y la fila ─────────────────────────── */
@@ -238,7 +238,7 @@ export function LineaProximo({ f }) {
     return <span className="cm-l" title={t || undefined}>{t ? <>Se perdió: {t}</> : 'Se perdió, sin motivo anotado'}</span>
   }
   const p = f.proximo
-  if (!p) return <span className={`cm-l ${f.abierto ? 'bad' : 'off'}`}>{f.abierto ? 'Sin próximo paso' : '—'}</span>
+  if (!p) return null
   const cuando = p.fecha ? fmtDay(`${p.fecha}T12:00:00`) : ''
   return (
     <span className={`cm-l${p.vencido ? ' bad' : ''}`} title={p.texto || undefined}>
@@ -249,7 +249,7 @@ export function LineaProximo({ f }) {
 
 export function Bandera({ f }) {
   if (!f.atencion.length) return <span aria-hidden="true" style={{ width: 8 }} />
-  const fuerte = f.atencion.includes('sin_proximo') || f.atencion.includes('vencido')
+  const fuerte = f.atencion.includes('vencido')
   const t = `Para repasar: ${porQueRepasar(f)}`
   return <span className={`cm-flag${fuerte ? ' bad' : ''}`} role="img" aria-label={t} title={t} />
 }

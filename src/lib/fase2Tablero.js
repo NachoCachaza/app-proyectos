@@ -315,8 +315,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     const vencido = !!v.proximo && !!v.proximo.fecha && v.proximo.fecha < hoyLocal(ahora)
     const atencion = []
     if (seAbierto) {
-      if (!v.proximo) atencion.push('sin_proximo')
-      else if (vencido) atencion.push('vencido')
+      if (v.proximo && vencido) atencion.push('vencido')
       if (contacto.dias == null || contacto.dias > DIAS_REPASO) atencion.push('sin_contacto')
     }
     const asignadasK = FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key)
@@ -395,7 +394,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
  * días sin contacto, después la oportunidad más grande) y al final los que ya no tienen venta abierta.
  */
 export function repasoDelDia(filas) {
-  const sinPaso = (f) => (f.atencion.includes('sin_proximo') || f.atencion.includes('vencido') ? 0 : 1)
+  const sinPaso = (f) => (f.atencion.includes('vencido') ? 0 : 1)
   const dias = (f) => (f.contacto.dias == null ? Infinity : f.contacto.dias)
   return [...(filas || [])].sort((a, b) => (Number(b.abierto) - Number(a.abierto))
     || (a.abierto ? (sinPaso(a) - sinPaso(b)) || (dias(b) === dias(a) ? 0 : dias(b) > dias(a) ? 1 : -1) || (b.abiertaUsd - a.abiertaUsd) : 0)

@@ -57,7 +57,7 @@ test('todos los proyectos de clientes entran al tablero aunque nadie los haya su
   assert.ok(filas.every((f) => f.asignadas.length === 0 && f.comercial === 'sin_hablar'))
 })
 
-test('se marca para repasar el abierto sin próximo paso, con el paso vencido o sin contacto hace mucho', () => {
+test('se marca para repasar el abierto con el paso vencido o sin contacto hace mucho', () => {
   const viejo = new Date(AHORA.getTime() - (DIAS_REPASO + 3) * 86400000).toISOString()
   const { filas } = armar(
     [proy('a', 'free'), proy('b', 'free'), proy('c', 'free'), proy('d', 'pausado')],
@@ -68,7 +68,7 @@ test('se marca para repasar el abierto sin próximo paso, con el paso vencido o 
     { a: { at: AHORA.toISOString() }, b: { at: viejo }, c: { at: AHORA.toISOString() } },
   )
   const de = (id) => filas.find((f) => f.id === id).atencion
-  assert.deepEqual(de('a'), ['sin_proximo'])
+  assert.deepEqual(de('a'), [])
   assert.deepEqual(de('b'), ['sin_contacto'])
   assert.deepEqual(de('c'), ['vencido'])
   assert.deepEqual(de('d'), [])
@@ -86,7 +86,7 @@ test('perdido guarda el motivo y deja de contar como algo para vender', () => {
   assert.match(csv, /Le pareció caro: Pedía la mitad/)
 })
 
-test('repaso del día: primero sin próximo paso, después más días sin contacto, después más plata; los cerrados al final', () => {
+test('repaso del día: primero el paso vencido, después más días sin contacto, después más plata; los cerrados al final', () => {
   const hace = (d) => new Date(AHORA.getTime() - d * 86400000).toISOString()
   const prox = (id) => nuevoProximo({ projectId: id, texto: 'Llamar', fecha: '2026-12-20', now: AHORA })
   const plata = (id, monto) => [nuevaPosible({ projectId: id, offer: 'fase2', now: AHORA }), nuevaOportunidad({ projectId: id, offer: 'fase2', monto, now: AHORA })]
@@ -95,14 +95,14 @@ test('repaso del día: primero sin próximo paso, después más días sin contac
     [prox('a'), prox('b'), prox('d'), prox('e'), ...plata('d', 1000), ...plata('e', 5000)],
     { a: { at: hace(2) }, b: { at: hace(9) }, c: { at: hace(1) }, d: { at: hace(4) }, e: { at: hace(4) } },
   )
-  assert.deepEqual(repasoDelDia(filas).map((f) => f.id), ['c', 'b', 'e', 'd', 'a', 'z'])
+  assert.deepEqual(repasoDelDia(filas).map((f) => f.id), ['b', 'e', 'd', 'a', 'c', 'z'])
   const r = repartoComercial(filas)
   assert.equal(r.total, 6)
   assert.equal(r.abiertaUsd, 6000)
   assert.equal(r.porEstado.find((e) => e.key === 'perdido').n, 1)
   assert.equal(r.porEstado.reduce((n, e) => n + e.n, 0), 6)
   assert.equal(r.paraVender, 5)
-  assert.equal(r.paraRepasar, 1)
+  assert.equal(r.paraRepasar, 0)
 })
 
 test('la plata abierta de un cliente perdido pasa a perdida sin tocar la propuesta', () => {
