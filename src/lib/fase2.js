@@ -46,7 +46,8 @@ export function normalizarCuotas(raw) {
     const fecha = c && typeof c.fecha === 'string' && DIA_OK.test(c.fecha) ? c.fecha : ''
     return { monto: Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 1e9) : 0, fecha, mes: fecha.slice(0, 7) }
   }).filter((c) => c.monto > 0).sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'))
-  if (cuotas.length < 2) return { cuotas: [], monto: 0, mes: '' }
+  // Un pago solo se guarda si tiene día: sin día manda `monto`/`mes`.
+  if (cuotas.length < 2 && !(cuotas.length === 1 && cuotas[0].fecha)) return { cuotas: [], monto: 0, mes: '' }
   return { cuotas: cuotas.map(({ monto, fecha }) => ({ monto, fecha })), monto: Math.min(cuotas.reduce((n, c) => n + c.monto, 0), 1e9), mes: cuotas[0].mes }
 }
 /** Los cobros de una oportunidad como lista [{ monto, fecha, mes }]; sin cuotas, uno solo con el precio y el mes de la propuesta. */
