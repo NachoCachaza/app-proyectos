@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: "En qué está" con reuniones y semillas — parte 1 de 3 (pedido de Nacho)
+- En "En qué está", debajo del estado y del posible destino, **Reuniones y semillas**: una línea por reunión (llamada ya analizada, la más nueva abierta) con "N semillas · M gustaron". Al abrirla, cada semilla tiene **Gustó / No gustó** (tocar de nuevo saca la reacción). Abajo se puede sumar una semilla a mano, a una reunión o "Sin reunión" (queda en "Otras semillas").
+- Las semillas las **propone la IA**: salen del análisis de cada llamada (lo que hay que implementar y mejorar), sin tocar la función `fase2` ni redesplegar. No se guardan hasta que alguien marca una reacción: ahí se crea una nota `semilla` con id derivado de la llamada y el texto (`idSemilla`), así la misma semilla no se duplica.
+- Sin migración: nota `tipo: 'semilla'` en `project_fase2` con `texto` (no `text`, para que una versión vieja no la lea como nota común), `callId`, `origen` (ia o manual), `reaccion` (gusto, no_gusto o vacía) y `llevadaAt` (lo usa la parte 2). Lógica en `fase2.js` (`reunionesYSemillas`, `nuevaSemilla`) y pantalla en `src/fase2/Semillas.jsx`.
+- Todavía no: el resumen de arriba (entra en, se ofrece, no se ofrece), "Llevar a mi oferta" y mover "Ideas para ofrecerle" (partes 2 y 3).
+- Probado: `npm test` (286, 7 casos nuevos en `tests/fase2-semillas.test.js`) y `npm run build`; navegador en modo local a 1440 oscuro con dos llamadas analizadas sembradas (reaccionar, sacar, sumar una a mano; sin errores en consola). Sin ver a 375 ni con llamadas reales.
+
 ## 2026-12-03 · Fase 2: nuevo orden de la ficha (pedido de Nacho)
 - Orden: **En qué está → Mi oferta → Oportunidad → Próximo paso → Grupo de WhatsApp → Últimas llamadas → Call analizada → Cómo va el desarrollo**. "Ideas para ofrecerle" sigue plegado al final.
 - La sección "Cargar una llamada" pasa a llamarse **Call analizada** (mismo formulario para pegar el link o el texto y mismo análisis, en un solo lugar). Se saca el botón "Cargar llamada" de arriba, que sólo bajaba hasta ahí.

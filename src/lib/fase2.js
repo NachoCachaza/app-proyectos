@@ -75,6 +75,13 @@ export const MOTIVOS_PERDIDA = [
 ]
 export const motivoPerdidaLabel = (k) => (MOTIVOS_PERDIDA.find((m) => m.key === k) || {}).label || ''
 export const ESTADOS_IDEA = ['pensada', 'presentada', 'si', 'no']
+/*
+ * Semillas: lo que se planta en cada reunión (una idea, algo a implementar o a mejorar) y cómo reaccionó el cliente.
+ * Las que propone la IA salen del análisis de cada llamada y no se guardan hasta que alguien marca una reacción;
+ * la nota `semilla` sólo existe para eso (id derivado de la llamada y el texto) o para las que se suman a mano.
+ * El texto va en `texto` y no en `text`: una versión vieja de la app o de la función fase2 leería un `text` como nota común.
+ */
+export const REACCIONES_SEMILLA = ['gusto', 'no_gusto']
 export const esNotaComun = (e) => !!e && e.kind === 'nota' && !e.tipo
 export const ESTADOS_CALL = ['pendiente', 'bajando', 'analizando', 'lista', 'error']
 
@@ -85,10 +92,17 @@ const iso = (v) => {
   const d = new Date(v)
   return Number.isNaN(d.getTime()) || d.getFullYear() < 2000 ? null : d.toISOString()
 }
+const hash32 = (str, seed) => { let h = seed >>> 0; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619) >>> 0; return h.toString(36) }
 const idOk = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(s)
 const idStr = (v) => (idOk(v) ? v : null)
 const idLoose = (v) => (typeof v === 'string' && v ? v.slice(0, 80) : null)
 const dia = (v) => { const t = iso(v); return t ? t.slice(0, 10) : null }
+
+/** Id de la semilla que propone la IA para una llamada: el mismo texto en la misma llamada da siempre el mismo id. */
+export const idSemilla = (callId, texto) => {
+  const t = clip(texto, 240).toLowerCase()
+  return `semilla-${hash32(`${callId}|${t}`, 2166136261)}${hash32(`${t}|${callId}`, 5381)}`
+}
 
 export const idNuevo = () => (globalThis.crypto && globalThis.crypto.randomUUID
   ? globalThis.crypto.randomUUID()
@@ -268,6 +282,14 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     if (e.tipo === 'oferta') {
       const campos = { necesita: txt(e.necesita, 2000), vision: txt(e.vision, 2000), oferta: txt(e.oferta, 3000), beneficios: txt(e.beneficios, 2000) }
       return Object.values(campos).some(Boolean) ? { ...base, text: '', tipo: 'oferta', ...campos } : null
+    }
+    if (e.tipo === 'semilla') {
+      const texto = clip(e.texto, 240)
+      if (!base.projectId || !texto) return null
+      return {
+        ...base, text: '', tipo: 'semilla', texto, callId: idLoose(e.callId) || '', origen: e.origen === 'ia' ? 'ia' : 'manual',
+        reaccion: REACCIONES_SEMILLA.includes(e.reaccion) ? e.reaccion : '', llevadaAt: iso(e.llevadaAt) || '',
+      }
     }
     if (e.tipo === 'seguimiento') {
       if (!base.projectId) return null
@@ -489,6 +511,13 @@ export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = 
   return { id, projectId, kind: 'nota', tipo: 'proximo', text: clip(texto, 300), fecha, responsable: idLoose(responsable), quien: clip(quien, 80), at, by: idLoose(by), updatedAt: at, deletedAt: null }
 }
 
+/** Una semilla de una reunión (`callId`) o suelta. Las de la IA llevan el id derivado de la llamada y el texto. */
+export function nuevaSemilla({ projectId, callId = '', texto, origen = 'manual', reaccion = '', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+  const at = iso(now)
+  const id = origen === 'ia' && callId ? idSemilla(callId, texto) : nuevoId()
+  return { id, projectId, kind: 'nota', tipo: 'semilla', text: '', texto: clip(texto, 240), callId, origen, reaccion, llevadaAt: '', at, by: idLoose(by), updatedAt: at, deletedAt: null }
+}
+
 export const idSeguimiento = (projectId) => `seguimiento-${projectId}`
 
 /** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
@@ -591,6 +620,36 @@ export function vistaFase2(items, projectId) {
       || plan.basadoEn.some((id) => !ids.has(id))
   }
   return { plan, entradas, ideas, posibles, proximo, oportunidades, oferta, seguimiento, elegibles: elegibles.length, planDesactualizado }
+}
+
+/**
+ * Las reuniones del proyecto (llamadas ya analizadas, de la más nueva a la más vieja) con sus semillas: las que propone
+ * la IA (lo que hay que implementar y mejorar) más las que se sumaron a mano a esa reunión, con la reacción del cliente.
+ * `otras` son las semillas sueltas (a mano, sin reunión) o de una reunión que ya no está.
+ */
+export function reunionesYSemillas(items, projectId) {
+  const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
+  const guardadas = new Map(mias.filter((e) => e.kind === 'nota' && e.tipo === 'semilla').map((e) => [e.id, e]))
+  const usadas = new Set()
+  const fila = (id, texto, cita, origen, tipo, g) => ({ id, texto, cita, origen, tipo, reaccion: g ? g.reaccion : '', llevadaAt: g ? g.llevadaAt : '' })
+  const reuniones = mias.filter((e) => e.kind === 'call' && e.estado === 'lista' && e.analisis).sort(masNueva).map((c) => {
+    const semillas = []
+    for (const tipo of ['implementar', 'mejorar']) {
+      for (const it of c.analisis[tipo] || []) {
+        const id = idSemilla(c.id, it.texto)
+        if (usadas.has(id)) continue
+        usadas.add(id)
+        semillas.push(fila(id, it.texto, it.cita || '', 'ia', tipo, guardadas.get(id)))
+      }
+    }
+    for (const g of [...guardadas.values()].sort(masNueva)) {
+      if (!usadas.has(g.id) && g.callId === c.id) { usadas.add(g.id); semillas.push(fila(g.id, g.texto, '', g.origen, '', g)) }
+    }
+    return { callId: c.id, titulo: c.titulo || '', at: c.at, semillas, gustaron: semillas.filter((x) => x.reaccion === 'gusto').length }
+  })
+  const otras = [...guardadas.values()].filter((g) => !usadas.has(g.id)).sort(masNueva).map((g) => fila(g.id, g.texto, '', g.origen, '', g))
+  const todas = [...reuniones.flatMap((r) => r.semillas), ...otras]
+  return { reuniones, otras, gustaron: todas.filter((x) => x.reaccion === 'gusto'), noGustaron: todas.filter((x) => x.reaccion === 'no_gusto'), total: todas.length }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya
