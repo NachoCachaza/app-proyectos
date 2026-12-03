@@ -23,7 +23,7 @@ import { projectStage, stageMeta, isDevelopmentDone } from './stages.js'
 import { upsellState } from './journey.js'
 import { daysBetween, normalizeLifecycle } from './lifecycle.js'
 import { planBoardSummary, planPendingCliente } from '../plan/planModel.js'
-import { vistaFase2, motivoPerdidaLabel } from './fase2.js'
+import { vistaFase2, motivoPerdidaLabel, cuotasDe } from './fase2.js'
 
 export const GRUPOS = [
   { key: 'listo', label: 'Pueden recibir el upsell ya', colorVar: '--green' },
@@ -365,7 +365,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       planDesactualizado: !!v.planDesactualizado,
       posibles: v.posibles,
       miOferta: v.oferta ? { necesita: v.oferta.necesita, vision: v.oferta.vision, oferta: v.oferta.oferta, beneficios: v.oferta.beneficios, updatedAt: v.oferta.updatedAt } : null,
-      oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
+      oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, cuotas: cuotasDe(o), estado: o.estado }])),
       asignadas: asignadasK,
       sugeridas,
       oferta: entrada ? { status: entrada.status, at: entrada.at, nota: entrada.note || '' } : null,
@@ -427,8 +427,10 @@ export function columnasPorFase(filas, { mes = 'todos' } = {}) {
     // "Sin asignar" no tiene precio ni mes: sólo se ve sin filtro de mes (o en "sin mes").
     if (!f.asignadas.length && (mes === 'todos' || mes === 'sin')) cols.sinAsignar.push(f)
     for (const k of f.asignadas) {
-      const m = (f.oportunidades[k] && f.oportunidades[k].mes) || 'sin'
-      if (mes === 'todos' || m === mes) cols[k].push(f)
+      const o = f.oportunidades[k]
+      // Con cuotas el proyecto aparece en cada mes en que se cobra algo.
+      const meses = o && o.cuotas && o.cuotas.length ? o.cuotas.map((c) => c.mes || 'sin') : [(o && o.mes) || 'sin']
+      if (mes === 'todos' || meses.includes(mes)) cols[k].push(f)
     }
   }
   return cols
@@ -442,7 +444,7 @@ const SIG = (mes, n) => { const [y, m] = mes.split('-').map(Number); const d = n
 /** Los meses para el filtro: los que ya tienen una propuesta, más el actual y los 5 siguientes. */
 export function mesesDisponibles(filas, ahora = new Date()) {
   const set = new Set()
-  for (const f of filas || []) for (const o of Object.values(f.oportunidades || {})) if (o.mes) set.add(o.mes)
+  for (const f of filas || []) for (const o of Object.values(f.oportunidades || {})) { if (o.mes) set.add(o.mes); for (const c of o.cuotas || []) if (c.mes) set.add(c.mes) }
   const hoy = mesDe(ahora)
   for (let n = 0; n <= 5; n++) set.add(SIG(hoy, n))
   return [...set].sort()
@@ -462,10 +464,12 @@ export function totalesOportunidad(filas, { mes = 'todos' } = {}) {
     for (const k of f.asignadas) {
       const o = f.oportunidades[k]
       if (!o || !(o.monto > 0)) continue
-      const m = o.mes || 'sin'
-      if (mes !== 'todos' && m !== mes) continue
+      // Cada cuota cuenta en el mes en que se cobra; sin cuotas, todo el precio en el mes de la propuesta.
+      const cobros = o.cuotas && o.cuotas.length ? o.cuotas : [{ monto: o.monto, mes: o.mes }]
+      const monto = cobros.reduce((n, c) => n + ((mes === 'todos' || (c.mes || 'sin') === mes) ? c.monto : 0), 0)
+      if (!(monto > 0)) continue
       const est = f.comercial === 'perdido' && o.estado === 'abierta' ? 'perdida' : o.estado
-      for (const t of [total, porFase[k]]) { t[est] += o.monto; t.propuestas += 1 }
+      for (const t of [total, porFase[k]]) { t[est] += monto; t.propuestas += 1 }
     }
   }
   return { ...total, porFase }
@@ -514,7 +518,7 @@ export function tableroACsv(filas) {
     f.tienePlan ? (f.planDesactualizado ? 'Desactualizado' : 'Sí') : 'No',
     f.asignadas.map((k) => (FASES.find((x) => x.key === k) || {}).label).filter(Boolean).join(' + '),
     FASES.filter((x) => f.asignadas.includes(x.key) && f.oportunidades[x.key] && f.oportunidades[x.key].monto > 0)
-      .map((x) => `${x.label} USD ${f.oportunidades[x.key].monto}${f.oportunidades[x.key].mes ? ` · ${f.oportunidades[x.key].mes}` : ''} · ${f.oportunidades[x.key].estado}`).join(' + '),
+      .map((x) => `${x.label} USD ${f.oportunidades[x.key].monto}${f.oportunidades[x.key].cuotas && f.oportunidades[x.key].cuotas.length > 1 ? ` en ${f.oportunidades[x.key].cuotas.length} cuotas (${f.oportunidades[x.key].cuotas.map((c) => `${c.monto} ${c.fecha || c.mes}`).join(', ')})` : f.oportunidades[x.key].mes ? ` · ${f.oportunidades[x.key].mes}` : ''} · ${f.oportunidades[x.key].estado}`).join(' + '),
     f.oferta ? `${OFERTA[f.oferta.status] || f.oferta.status} ${fechaCorta(f.oferta.at)}`.trim() : '',
     f.queSigue, f.proximo ? f.proximo.texto : '', f.proximo ? f.proximo.fecha : '', f.proximo ? f.proximo.quien : '',
     f.diasSinMovimiento == null ? '' : f.diasSinMovimiento,

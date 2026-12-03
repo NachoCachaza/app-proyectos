@@ -34,6 +34,29 @@ export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing', 'mantenimiento']
 export const VALORES_POSIBLE = ['auto', 'si', 'no']
 export const ESTADOS_OPORTUNIDAD = ['abierta', 'ganada', 'perdida']
 /*
+ * Los cobros de una oportunidad: una propuesta de USD 8.000 puede cobrarse en cuotas (4.000 en diciembre, 4.000 en
+ * enero). Con 2 o más cuotas, `monto` es la suma y `mes` el de la primera, así lo que ya leía `monto` y `mes`
+ * (tablero, filtro por mes, funciones) sigue andando sin migrar. Con 0 o 1 cuota no se guarda nada: manda `monto`/`mes`.
+ */
+export const MAX_CUOTAS = 12
+const DIA_OK = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+export function normalizarCuotas(raw) {
+  const cuotas = (Array.isArray(raw) ? raw : []).slice(0, MAX_CUOTAS).map((c) => {
+    const n = Number(c && c.monto)
+    const fecha = c && typeof c.fecha === 'string' && DIA_OK.test(c.fecha) ? c.fecha : ''
+    return { monto: Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 1e9) : 0, fecha, mes: fecha.slice(0, 7) }
+  }).filter((c) => c.monto > 0).sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'))
+  if (cuotas.length < 2) return { cuotas: [], monto: 0, mes: '' }
+  return { cuotas: cuotas.map(({ monto, fecha }) => ({ monto, fecha })), monto: Math.min(cuotas.reduce((n, c) => n + c.monto, 0), 1e9), mes: cuotas[0].mes }
+}
+/** Los cobros de una oportunidad como lista [{ monto, fecha, mes }]; sin cuotas, uno solo con el precio y el mes de la propuesta. */
+export function cuotasDe(o) {
+  if (!o) return []
+  const c = normalizarCuotas(o.cuotas).cuotas
+  if (c.length) return c.map((x) => ({ ...x, mes: x.fecha.slice(0, 7) }))
+  return o.monto > 0 ? [{ monto: o.monto, fecha: '', mes: o.mes || '' }] : []
+}
+/*
  * El estado comercial del cliente (pedido de Fede, daily del 03/12): en qué está la venta del próximo paso,
  * visible en la tarjeta. Vive en una nota `seguimiento` por proyecto; vacío = lo calcula la app.
  * "Qué se habló" va en `hablado` y no en `text`: una versión vieja de la app o de la función fase2 leería
@@ -232,10 +255,12 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     if (e.tipo === 'oportunidad') {
       if (!OFERTAS_POSIBLES.includes(e.offer)) return null
       const monto = Number(e.monto)
+      const cobros = normalizarCuotas(e.cuotas)
       return {
         ...base, text: '', tipo: 'oportunidad', offer: e.offer,
-        monto: Number.isFinite(monto) && monto > 0 ? Math.min(Math.round(monto), 1e9) : 0,
-        mes: typeof e.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.mes) ? e.mes : '',
+        monto: cobros.cuotas.length ? cobros.monto : Number.isFinite(monto) && monto > 0 ? Math.min(Math.round(monto), 1e9) : 0,
+        mes: cobros.cuotas.length ? cobros.mes : typeof e.mes === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(e.mes) ? e.mes : '',
+        cuotas: cobros.cuotas,
         estado: ESTADOS_OPORTUNIDAD.includes(e.estado) ? e.estado : 'abierta',
       }
     }
@@ -440,10 +465,10 @@ export function nuevaPosible({ projectId, offer, valor = 'si', motivo = '', by =
 }
 
 /** El precio de una propuesta (lo pone la persona), el mes en que se va a hacer y cómo salió. Una por proyecto y fase. */
-export function nuevaOportunidad({ projectId, offer, monto = 0, mes = '', estado = 'abierta', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+export function nuevaOportunidad({ projectId, offer, monto = 0, mes = '', cuotas = [], estado = 'abierta', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
   const at = iso(now)
   const id = idOk(`oportunidad-${projectId}-${offer}`) ? `oportunidad-${projectId}-${offer}` : nuevoId()
-  return { id, projectId, kind: 'nota', tipo: 'oportunidad', text: '', offer, monto, mes, estado, at, by: idLoose(by), updatedAt: at, deletedAt: null }
+  return { id, projectId, kind: 'nota', tipo: 'oportunidad', text: '', offer, monto, mes, cuotas, estado, at, by: idLoose(by), updatedAt: at, deletedAt: null }
 }
 
 /** La oferta que la persona va a presentar (la escribe ella): qué necesita, su visión, la oferta y los beneficios. Una por proyecto. */

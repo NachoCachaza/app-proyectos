@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: cobrar una propuesta en cuotas (pedido de Nacho)
+- **Qué se ve**: en "Oportunidad" de la ficha, debajo del precio, **Dividir en cuotas**: reparte el total en 2 (mitad y mitad, la segunda el mes siguiente) y cada cuota tiene su monto y su día. Se pueden agregar (hasta 12), quitar, y **Volver a un solo cobro**. Con cuotas el total es la suma y no se edita a mano.
+- **Cada cuota cuenta en su mes** (decisión de Nacho): con USD 8.000 en 4.000 el 12/12 y 4.000 el 12/01, diciembre suma 4.000, enero 4.000 y "Todos los meses" 8.000. El filtro por mes, los totales de arriba (abierta, cerrado, perdido) y las columnas por fase lo respetan; el filtro ofrece los meses de las cuotas. Un cliente perdido pasa sus cuotas abiertas a perdidas, mes por mes. El CSV lista las cuotas.
+- **Sin migración**: las cuotas viajan en la misma nota `oportunidad` (`cuotas: [{ monto, fecha }]`). Con 2 o más, `monto` es la suma y `mes` el de la primera, así lo que ya leía `monto` y `mes` sigue igual; con 0 o 1 cuota no se guarda nada (`normalizarCuotas` / `cuotasDe` en `fase2.js`). Lo cargado antes funciona sin tocarlo.
+- Probado: `npm test` (278, 8 casos nuevos en `tests/fase2-cobros.test.js`) y `npm run build`; navegador en modo local a 1440 oscuro (dividir 8.000, ver diciembre 4.000 / enero 4.000 / todos 8.000). Sin ver a 375 ni con datos reales; el texto de la oferta para copiar no menciona las cuotas.
+
 ## 2026-12-03 · Fase 2: "Posible destino" en Sin asignar (pedido de Nacho)
 - **Qué se ve**: en "Sin asignar" cada tarjeta suma un chip con la fase a la que iría (*Posible Fase 2 / Fase 3 / Marketing / Mantenim.*) y, debajo, el porqué en una línea. Si nadie eligió, queda "Sin definir" (punteado). En esa columna la línea de último contacto se saca para que la tarjeta no crezca; sigue en la ficha y en "Repaso del día".
 - **Se elige a mano en la ficha** ("Posible destino" + "Por qué, en una línea", sólo si el proyecto no tiene fase asignada). La app sólo **sugiere** (chip punteado "Sugerido: Fase 2" y botón **Aplicar** en la ficha, a partir de `sugeridas`); nunca guarda sola. Cambiar el destino lleva Deshacer.
