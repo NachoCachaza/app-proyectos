@@ -695,7 +695,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
         <h3>En qué está</h3>
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
         {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
-        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} />
+        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} f={f} />
       </section>
       <section className="tf-sec" aria-label="Mi oferta">
         <h3>Mi oferta</h3>

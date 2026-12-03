@@ -64,3 +64,28 @@ test('no cuentan las llamadas sin analizar, las de otro proyecto ni las semillas
   assert.equal(r.reuniones.length, 0)
   assert.equal(r.total, 0)
 })
+
+import { sumarALaOferta, MAX_OFERTA_NOTA as MAX_OFERTA } from '../src/lib/fase2.js'
+
+test('sumarALaOferta agrega una línea con viñeta al final, sin repetirla', () => {
+  assert.equal(sumarALaOferta('', 'Cobrar con tarjeta'), '• Cobrar con tarjeta')
+  assert.equal(sumarALaOferta('Un panel nuevo.', 'Cobrar con tarjeta'), 'Un panel nuevo.\n• Cobrar con tarjeta')
+  assert.equal(sumarALaOferta('Un panel nuevo.\n\n', 'Reporte'), 'Un panel nuevo.\n• Reporte')
+  const una = sumarALaOferta('', 'Cobrar con tarjeta')
+  assert.equal(sumarALaOferta(una, '  Cobrar   con tarjeta '), una)
+  assert.equal(sumarALaOferta(una, 'Reporte'), '• Cobrar con tarjeta\n• Reporte')
+})
+
+test('sumarALaOferta no pasa el tope del campo ni agrega líneas vacías', () => {
+  const lleno = 'x'.repeat(MAX_OFERTA - 5)
+  assert.equal(sumarALaOferta(lleno, 'Otra cosa'), lleno)
+  assert.equal(sumarALaOferta('Hola', '   '), 'Hola')
+  assert.equal(sumarALaOferta(undefined, 'Algo'), '• Algo')
+})
+
+test('una semilla puede crearse ya llevada a la oferta', () => {
+  const e = normalizarEntrada(nuevaSemilla({ projectId: 'a', callId: 'c1', texto: 'Cobrar', origen: 'ia', reaccion: 'gusto', llevadaAt: AHORA.toISOString(), now: AHORA }))
+  assert.equal(e.llevadaAt, AHORA.toISOString())
+  const r = reunionesYSemillas([call('c1', '2026-12-03T12:00:00Z'), nuevaSemilla({ projectId: 'a', callId: 'c1', texto: 'Cobrar con tarjeta', origen: 'ia', reaccion: 'gusto', llevadaAt: AHORA.toISOString(), now: AHORA })], 'a')
+  assert.equal(r.gustaron[0].llevadaAt, AHORA.toISOString())
+})
