@@ -460,7 +460,7 @@ test('la fila trae la oferta escrita', () => {
 test('ofertaComoTexto arma el texto con beneficios y precios', () => {
   const t = ofertaComoTexto({ necesita: 'Ahorrar tiempo', vision: 'Vender más', oferta: 'Bot de ventas', beneficios: '- Responde solo\n• Agenda llamadas\n\n' }, { cliente: 'Doggy', precios: [{ fase: 'Fase 2', monto: 2500, mes: '2026-12' }, { fase: 'Marketing', monto: 0, mes: '' }] })
   assert.ok(t.startsWith('Oferta para Doggy'))
-  assert.ok(t.includes('Qué necesita:\nAhorrar tiempo'))
+  assert.ok(t.includes('Su problema:\nAhorrar tiempo'))
   assert.ok(t.includes('- Responde solo\n- Agenda llamadas'))
   assert.ok(t.includes('Precio (Fase 2): USD 2.500 · 2026-12'))
   assert.ok(!t.includes('Marketing'), 'sin monto no se lista')

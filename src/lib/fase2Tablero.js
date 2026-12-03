@@ -612,8 +612,8 @@ export function ofertaComoTexto(oferta, { cliente = '', precios = [] } = {}) {
   if (!oferta) return ''
   const L = []
   L.push(`Oferta${cliente ? ` para ${cliente}` : ''}`)
-  if (oferta.necesita) L.push('', 'Qué necesita:', oferta.necesita)
   if (oferta.vision) L.push('', 'Su visión:', oferta.vision)
+  if (oferta.necesita) L.push('', 'Su problema:', oferta.necesita)
   if (oferta.oferta) L.push('', 'Lo que le ofrezco:', oferta.oferta)
   const bs = String(oferta.beneficios || '').split('\n').map((x) => x.replace(/^[-•*\s]+/, '').trim()).filter(Boolean)
   if (bs.length) L.push('', 'Beneficios:', ...bs.map((b) => `- ${b}`))
