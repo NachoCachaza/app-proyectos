@@ -99,7 +99,9 @@ export const CSS_COMERCIAL = `
 .cm-seg button:active:not(:disabled){transform:scale(.97)}
 .cm-seg button[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--c) 14%,var(--bg-elevated));box-shadow:inset 0 0 0 1.5px var(--c)}
 .cm-seg button:disabled{cursor:default;opacity:.6}
-.cm-contacto{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:end}
+.cm-contacto{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:end}
+.cm-contacto .input{height:34px;font-size:12.5px}
+.cm-contacto .tf-lbl{font-size:11px}
 .cm-perdio{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:10px 13px;border-radius:12px;font-size:13px;line-height:1.5;background:var(--bg-elevated);box-shadow:inset 3px 0 0 var(--red),inset 0 0 0 1px var(--border)}
 .cm-perdio b{font-weight:650}
 .cm-dlg textarea{width:100%;min-height:76px;resize:vertical}
@@ -320,7 +322,7 @@ export function SeguimientoFicha({ f, puede, onEstado, onContacto, onMotivo }) {
             onChange={(e) => { setFecha(e.target.value); guardar({ contactoAt: e.target.value }) }} />
         </div>
         <div>
-          <label className="tf-lbl" htmlFor={`cm-h-${f.id}`}>Qué se habló, en una línea</label>
+          <label className="tf-lbl" htmlFor={`cm-h-${f.id}`}>Qué se habló</label>
           <input id={`cm-h-${f.id}`} className="input" value={hablado} maxLength={300} disabled={!puede} placeholder="Ej.: le interesa sumar pagos, espera el precio"
             onChange={(e) => setHablado(e.target.value)} onBlur={() => guardar()} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         </div>

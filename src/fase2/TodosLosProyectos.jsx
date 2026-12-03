@@ -6,7 +6,7 @@ import { projectProgress } from '../lib/progress.js'
 import { stageMeta } from '../lib/stages.js'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
-  puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, normalizarCuotas, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
+  puedeVerFase2, puedeEditarFase2, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, normalizarCuotas, ESTADOS_OPORTUNIDAD, usd,
 } from '../lib/fase2.js'
 import {
   tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
@@ -306,55 +306,6 @@ function descargar(nombre, texto) {
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 const hace = (d) => (d == null ? '' : d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} d`)
-
-function Ideas({ ideas, puede, store, projectId, myId }) {
-  const [texto, setTexto] = useState('')
-  const [dolor, setDolor] = useState('')
-  const sumar = async () => {
-    if (!puede || !texto.trim()) return
-    const { error } = await store.create(nuevaIdea({ projectId, text: texto, dolor, by: myId || null }))
-    if (!error) { setTexto(''); setDolor('') }
-  }
-  const cambiar = (i, campos) => store.patch(i.id, (x) => ({ ...x, ...campos, updatedAt: new Date().toISOString() }))
-  return (
-    <div className="tf-box">
-      {puede && (
-        <div className="tf-form">
-          <label className="tf-lbl" htmlFor={`idea-${projectId}`}>¿Qué podríamos ofrecerle?</label>
-          <textarea id={`idea-${projectId}`} className="input" value={texto} maxLength={MAX_NOTA} onChange={(e) => setTexto(e.target.value)} placeholder="Ej.: un bot que responda los mensajes de WhatsApp" />
-          <label className="tf-lbl" htmlFor={`dolor-${projectId}`}>¿Qué dolor o necesidad suyo resuelve? (opcional)</label>
-          <input id={`dolor-${projectId}`} className="input" value={dolor} maxLength={600} onChange={(e) => setDolor(e.target.value)} placeholder="Ej.: pierde clientes porque tarda en contestar" />
-          <div className="row"><button type="button" className="tf-save" onClick={sumar} disabled={!texto.trim()}>Sumar idea</button></div>
-        </div>
-      )}
-      {ideas.length === 0 && !puede && <p className="tf-sub" style={{ margin: 0 }}>Todavía no hay ideas anotadas.</p>}
-      {ideas.length > 0 && (
-        <div>
-          {ideas.map((i) => (
-            <article key={i.id} className="tf-item">
-              <p>{i.text}</p>
-              {i.dolor && <p className="pain">Dolor que resuelve: {i.dolor}</p>}
-              <div className="tf-seg" style={{ marginTop: 2 }} role="group" aria-label="Qué pasó con esta idea">
-                {CLAVES_IDEA.map((k) => (
-                  <button key={k} type="button" aria-pressed={i.estado === k} disabled={!puede} onClick={() => cambiar(i, { estado: k })}>{ESTADO_IDEA[k]}</button>
-                ))}
-              </div>
-              {(i.estado !== 'pensada' || i.reaccion) && (
-                <input className="input" style={{ height: 34, fontSize: 12.5 }} defaultValue={i.reaccion} disabled={!puede} maxLength={1000}
-                  onBlur={(e) => { if (e.target.value !== (i.reaccion || '')) cambiar(i, { reaccion: e.target.value }) }}
-                  placeholder="Qué dijo el cliente cuando se la presentaste" aria-label="Qué dijo el cliente" />
-              )}
-              <div className="meta">
-                <span>{fmtDay(i.at)}</span>
-                {puede && <button type="button" className="tf-link" onClick={() => store.patch(i.id, (x) => marcarBorrada(x))}>Borrar</button>}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 const DIAS_SEM = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const isoDe = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -695,7 +646,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
         <h3>En qué está</h3>
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
         {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
-        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} f={f} />
+        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} f={f} ideas={ficha.ideas} />
       </section>
       <section className="tf-sec" aria-label="Mi oferta">
         <h3>Mi oferta</h3>
@@ -765,10 +716,6 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
         </div>
       </section>
 
-      <details className="tf-det">
-        <summary>Ideas para ofrecerle ({ficha.ideas.length})</summary>
-        <Ideas ideas={ficha.ideas} puede={puede} store={fase2Store} projectId={project.id} myId={myId} />
-      </details>
     </div>
   )
 }
