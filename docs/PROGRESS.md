@@ -1,5 +1,10 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Se saca la página "Oportunidades" del menú (pedido de Nacho: nadie la usa)
+- Fuera el ítem del menú lateral, su ruta y la pantalla (`src/oportunidades/OportunidadesView.jsx`). El precio, las cuotas y "Cómo salió" siguen en la ficha de Fase 2 ("Oportunidad").
+- **No se tocó**: el panel de oportunidades dentro de cada proyecto (`Oportunidades.jsx`, `Propuesta.jsx`), `src/lib/oportunidades.js`, la tabla `project_opportunities` ni la función `oportunidades`: los usan Fase 2 y el detalle del proyecto. `tableroOportunidades`, `filtrarFilas` y `ESTADOS_FILA` en `lib/oportunidades.js` quedaron sin uso en la app (siguen con sus tests); se pueden borrar aparte si se quiere.
+- Probado: `npm test` (278) y `npm run build`; navegador en modo local (menú sin "Oportunidades", Fase 2 abre, sin errores en consola).
+
 ## 2026-12-03 · Fase 2: cobrar una propuesta en cuotas (pedido de Nacho)
 - **Qué se ve**: en "Oportunidad" de la ficha, debajo del precio, **Dividir en cuotas**: reparte el total en 2 (mitad y mitad, la segunda el mes siguiente) y cada cuota tiene su monto y su día. Se pueden agregar (hasta 12), quitar, y **Volver a un solo cobro**. Con cuotas el total es la suma y no se edita a mano.
 - **Cada cuota cuenta en su mes** (decisión de Nacho): con USD 8.000 en 4.000 el 12/12 y 4.000 el 12/01, diciembre suma 4.000, enero 4.000 y "Todos los meses" 8.000. El filtro por mes, los totales de arriba (abierta, cerrado, perdido) y las columnas por fase lo respetan; el filtro ofrece los meses de las cuotas. Un cliente perdido pasa sus cuotas abiertas a perdidas, mes por mes. El CSV lista las cuotas.
