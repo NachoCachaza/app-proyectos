@@ -23,8 +23,9 @@ test('con 2 o más cuotas, el total es la suma y el mes el de la primera; ordena
   assert.equal(e.mes, '2026-12')
 })
 
-test('una sola cuota o datos rotos no guardan cuotas: manda monto y mes', () => {
-  assert.deepEqual(normalizarCuotas([{ monto: 500, fecha: '2026-12-01' }]).cuotas, [])
+test('un pago sin día o datos rotos no guardan cuotas: manda monto y mes; un pago con día sí', () => {
+  assert.deepEqual(normalizarCuotas([{ monto: 500, fecha: '' }]).cuotas, [])
+  assert.deepEqual(normalizarCuotas([{ monto: 500, fecha: '2026-12-01' }]).cuotas, [{ monto: 500, fecha: '2026-12-01' }])
   assert.deepEqual(normalizarCuotas([{ monto: 0, fecha: '2026-12-01' }, { monto: -3, fecha: '2026-12-02' }]).cuotas, [])
   assert.deepEqual(normalizarCuotas('nada').cuotas, [])
   const e = normalizarEntrada(nuevaOportunidad({ projectId: 'a', offer: 'fase2', monto: 3000, mes: '2026-12', now: AHORA }))
@@ -75,4 +76,11 @@ test('el CSV muestra las cuotas', () => {
   const csv = tableroACsv(armar(conPago({ monto: 8000, mes: '2026-12', cuotas })))
   assert.match(csv, /en 2 cuotas/)
   assert.equal(vistaFase2(conPago({ cuotas, monto: 8000, mes: '2026-12' }), 'a').oportunidades.fase2.cuotas.length, 2)
+})
+
+test('un pago único con día cuenta en el mes de ese día', () => {
+  const filas = armar(conPago({ monto: 3000, mes: '2026-11', cuotas: [{ monto: 3000, fecha: '2027-02-20' }] }))
+  assert.equal(totalesOportunidad(filas, { mes: '2027-02' }).abierta, 3000)
+  assert.equal(totalesOportunidad(filas, { mes: '2026-11' }).abierta, 0)
+  assert.equal(filas[0].oportunidades.fase2.mes, '2027-02')
 })

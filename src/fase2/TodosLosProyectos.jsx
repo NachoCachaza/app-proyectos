@@ -233,14 +233,24 @@ const CSS = `
 .tb-tile span{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
 .tb-tile b{font-size:20px;letter-spacing:-.02em;line-height:1.15;color:var(--c)}
 .tb-tile small{font-size:11.5px;color:var(--text-dim)}
-.tf-op{display:grid;grid-template-columns:130px minmax(120px,1fr) minmax(140px,1fr) minmax(120px,.8fr);gap:10px;align-items:end}
+.tf-op{display:grid;grid-template-columns:130px minmax(120px,1fr) minmax(140px,1fr);gap:10px;align-items:end}
 .tf-op+.tf-op{margin-top:10px}
-.tf-cuotas{display:grid;gap:8px;margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
-.tf-cuota{display:grid;grid-template-columns:70px minmax(110px,1fr) minmax(150px,1fr) auto;gap:10px;align-items:center}
-.tf-cuota>span{font-size:12.5px;color:var(--text-dim)}
-.tf-cuotas-n{margin:0;height:40px;display:flex;align-items:center;font-size:13px;color:var(--text-dim)}
-.tf-cuotas-acc{display:flex;gap:16px;margin-top:8px}
-.tf-cuotas .tf-cuotas-acc{margin-top:2px}
+.tf-cobro{display:grid;gap:10px;margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.tf-cobro-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tf-cobro-top>b{font-size:13.5px}
+.tf-pagos{display:inline-flex;align-items:center;gap:6px}
+.tf-pagos>span{margin-right:4px;font-size:12.5px;color:var(--text-dim)}
+.tf-pagos button{min-width:34px;height:32px;padding:0 10px;border:0;border-radius:9px;cursor:pointer;font-size:13px;font-weight:650;color:var(--text-dim);background:var(--card);box-shadow:inset 0 0 0 1px var(--border);transition:color .2s var(--e),background .2s var(--e),transform .16s var(--e)}
+.tf-pagos button:hover:not(:disabled){color:var(--text)}
+.tf-pagos button:active:not(:disabled){transform:scale(.96)}
+.tf-pagos button[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--accent) 16%,var(--card));box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tf-pagos button:disabled{cursor:default;opacity:.6}
+.tf-pago{display:grid;grid-template-columns:96px minmax(150px,1fr) minmax(120px,.8fr) minmax(130px,1fr);gap:10px;align-items:end;padding:12px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
+.tf-pago-n{font-size:13px;font-weight:700;padding-bottom:10px}
+.tf-pago-d{font-size:12.5px;color:var(--text-dim);padding-bottom:10px;text-transform:capitalize}
+.tf-cobro-tot{margin:0;font-size:12.5px;color:var(--text-dim)}
+.tf-cobro-tot b{color:var(--text)}
+.tf-cobro-tot.warn{color:var(--yellow)}
 .tf-op>b{font-size:13px;padding-bottom:9px}
 .tb-quit{align-self:flex-start;padding:0;border:0;background:none;cursor:pointer;font-size:11.5px;color:var(--text-faint)}
 .tb-quit:hover{color:var(--red)}
@@ -262,8 +272,8 @@ const CSS = `
   .tf-prox2{grid-template-columns:1fr}
   .tb-resumen{grid-template-columns:1fr 1fr}
   .tf-op{grid-template-columns:1fr 1fr}
-  .tf-cuota{grid-template-columns:1fr 1fr}
-  .tf-cuota>span{grid-column:1/-1}
+  .tf-pago{grid-template-columns:1fr 1fr}
+  .tf-pago-n,.tf-pago-d{grid-column:1/-1;padding-bottom:0}
   .tf-ev .score{grid-template-columns:110px 40px 1fr}
   .tf-row{grid-template-columns:1fr 28px;gap:8px}
   .tf-row .tf-cell{grid-column:1}
@@ -510,18 +520,24 @@ const mesSiguiente = (iso) => {
   return isoDia(new Date(y, m, Math.min(d, tope)))
 }
 const aFilas = (cuotas) => cuotas.map((c) => ({ monto: String(c.monto), fecha: c.fecha }))
+const PAGOS = [1, 2, 3, 4, 6]
+const diaLindo = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '') : '')
+const enUsd = (n) => `USD ${Math.round(n).toLocaleString('es-AR')}`
 
+/** Precio de una fase y cuándo se cobra: 1 pago o varios, cada uno con su día y su monto. */
 function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
-  const guardadas = o && o.cuotas && o.cuotas.length > 1 ? o.cuotas : null
+  const crudas = (o && o.cuotas) || []
+  const guardadas = crudas.length > 1 || (crudas.length === 1 && crudas[0].fecha) ? crudas : null
   const clave = JSON.stringify(guardadas)
   const [monto, setMonto] = useState(o && o.monto ? String(o.monto) : '')
   const [mes, setMes] = useState(o ? o.mes : '')
   const [estado, setEstado] = useState(o ? o.estado : 'abierta')
-  const [filas, setFilas] = useState(guardadas ? aFilas(guardadas) : null)
+  const [filas, setFilas] = useState(guardadas ? aFilas(guardadas) : [{ monto: '', fecha: '' }])
+  const [objetivo, setObjetivo] = useState(null)
   useEffect(() => {
     setMonto(o && o.monto ? String(o.monto) : ''); setMes(o ? o.mes : ''); setEstado(o ? o.estado : 'abierta')
   }, [o && o.monto, o && o.mes, o && o.estado]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setFilas(guardadas ? aFilas(guardadas) : null) }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFilas(guardadas ? aFilas(guardadas) : [{ monto: '', fecha: '' }]) }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
   const guardar = (campos) => {
     if (!puede) return
     const n = { monto, mes, estado, cuotas: guardadas || [], ...campos }
@@ -531,86 +547,89 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
       store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'oportunidad', projectId, offer: fase.key, text: '', ...val, updatedAt: new Date().toISOString(), by: myId || null }))
     } else store.create(nuevaOportunidad({ projectId, offer: fase.key, ...val, by: myId || null }))
   }
-  const cobros = (rs) => normalizarCuotas(rs.map((r) => ({ monto: Number(r.monto), fecha: r.fecha })))
-  // Guarda las cuotas cuando hay al menos dos con monto; con menos, vuelve a un solo cobro.
-  const guardarFilas = (rs) => {
-    const c = cobros(rs)
-    if (c.cuotas.length) { guardar({ monto: c.monto, mes: c.mes, cuotas: c.cuotas }); return }
-    const validas = rs.filter((r) => Number(r.monto) > 0)
-    const total = validas.reduce((n, r) => n + Math.round(Number(r.monto)), 0)
-    const fecha = (validas[0] && validas[0].fecha) || ''
-    setFilas(null); setMonto(total ? String(total) : '')
-    guardar({ monto: total, mes: fecha ? fecha.slice(0, 7) : mes, cuotas: [] })
+  const n = filas.length
+  const suma = filas.reduce((t, r) => t + Math.max(0, Math.round(Number(r.monto) || 0)), 0)
+  // Con un solo pago el precio es el del campo; con varios, la suma de las cuotas. Varios sólo se guardan con todos los montos puestos.
+  const persistir = (rs, precio = monto) => {
+    if (rs.length === 1) {
+      const total = Math.max(0, Math.round(Number(precio) || 0))
+      const fecha = rs[0].fecha
+      guardar({ monto: total, mes: fecha ? fecha.slice(0, 7) : mes, cuotas: fecha && total > 0 ? [{ monto: total, fecha }] : [] })
+      return
+    }
+    const c = normalizarCuotas(rs.map((r) => ({ monto: Number(r.monto), fecha: r.fecha })))
+    if (c.cuotas.length === rs.length) guardar({ monto: c.monto, mes: c.mes, cuotas: c.cuotas })
   }
-  const dividir = () => {
-    const total = Math.max(0, Math.round(Number(monto) || 0))
+  const cambiarPagos = (k) => {
+    if (!puede || k === n) return
+    const total = n === 1 ? Math.max(0, Math.round(Number(monto) || 0)) : suma
     const hoy = isoDia(new Date())
-    const base = mes && mes !== hoy.slice(0, 7) ? `${mes}-01` : hoy
-    const primera = Math.ceil(total / 2)
-    const rs = [{ monto: total ? String(primera) : '', fecha: base }, { monto: total ? String(total - primera) : '', fecha: mesSiguiente(base) }]
-    setFilas(rs)
-    if (total >= 2) guardarFilas(rs)
+    if (k === 1) {
+      const rs = [{ monto: '', fecha: filas[0].fecha }]
+      setFilas(rs); setObjetivo(null); setMonto(total ? String(total) : '')
+      persistir(rs, total)
+      return
+    }
+    const base = filas[0].fecha || (mes ? (mes === hoy.slice(0, 7) ? hoy : `${mes}-01`) : hoy)
+    const parte = Math.floor(total / k)
+    const resto = total - parte * k
+    const rs = []
+    let f = base
+    for (let i = 0; i < k; i++) { rs.push({ monto: total ? String(parte + (i < resto ? 1 : 0)) : '', fecha: f }); f = mesSiguiente(f) }
+    setFilas(rs); setObjetivo(total || null)
+    persistir(rs)
   }
   const cambiarFila = (i, campos, guardarYa) => {
     const rs = filas.map((r, j) => (j === i ? { ...r, ...campos } : r))
     setFilas(rs)
-    if (guardarYa) guardarFilas(rs)
+    if (guardarYa) persistir(rs)
   }
-  const agregar = () => {
-    const ult = filas[filas.length - 1]
-    setFilas([...filas, { monto: '', fecha: ult && ult.fecha ? mesSiguiente(ult.fecha) : '' }])
-  }
-  const quitar = (i) => guardarFilas(filas.filter((_, j) => j !== i))
   const id = `op-${projectId}-${fase.key}`
-  const enCuotas = !!filas
-  const suma = enCuotas ? cobros(filas).monto || filas.reduce((n, r) => n + Math.max(0, Math.round(Number(r.monto) || 0)), 0) : 0
+  const sinMonto = filas.findIndex((r) => !(Number(r.monto) > 0))
+  const falta = objetivo != null ? objetivo - suma : 0
   return (
     <div>
       <div className="tf-op">
         <b>{fase.label}</b>
-        {enCuotas ? (
-          <>
-            <div><label className="tf-lbl" htmlFor={`${id}-m`}>Total (USD)</label>
-              <input id={`${id}-m`} className="input" value={suma ? suma.toLocaleString('es-AR') : '0'} readOnly /></div>
-            <div><label className="tf-lbl">Cobros</label><p className="tf-cuotas-n">{filas.length} cuotas</p></div>
-          </>
-        ) : (
-          <>
-            <div><label className="tf-lbl" htmlFor={`${id}-m`}>Precio (USD)</label>
-              <input id={`${id}-m`} type="number" min="0" step="100" className="input" value={monto} disabled={!puede} placeholder="0"
-                onChange={(e) => setMonto(e.target.value)} onBlur={() => guardar({ monto })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /></div>
-            <div><label className="tf-lbl" htmlFor={`${id}-f`}>Mes de la propuesta</label>
-              <input id={`${id}-f`} type="month" className="input" value={mes} disabled={!puede} onChange={(e) => { setMes(e.target.value); guardar({ mes: e.target.value }) }} /></div>
-          </>
-        )}
+        <div><label className="tf-lbl" htmlFor={`${id}-m`}>{n === 1 ? 'Precio (USD)' : 'Total (USD)'}</label>
+          {n === 1
+            ? <input id={`${id}-m`} type="number" min="0" step="100" className="input" value={monto} disabled={!puede} placeholder="0"
+              onChange={(e) => setMonto(e.target.value)} onBlur={() => persistir(filas, monto)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+            : <input id={`${id}-m`} className="input" value={suma.toLocaleString('es-AR')} readOnly />}</div>
         <div><label className="tf-lbl" htmlFor={`${id}-e`}>Cómo salió</label>
           <select id={`${id}-e`} className="input" value={estado} disabled={!puede} onChange={(e) => { setEstado(e.target.value); guardar({ estado: e.target.value }) }}>
             {ESTADOS_OPORTUNIDAD.map((k) => <option key={k} value={k}>{k === 'abierta' ? 'Abierta' : k === 'ganada' ? 'Cerrada (vendida)' : 'No se cerró'}</option>)}
           </select></div>
       </div>
-      {enCuotas ? (
-        <div className="tf-cuotas" role="group" aria-label={`Cuándo se cobra ${fase.label}`}>
-          <span className="tf-lbl">Cuándo se cobra</span>
-          {filas.map((r, i) => (
-            <div className="tf-cuota" key={i}>
-              <span>Cuota {i + 1}</span>
-              <input type="number" min="0" step="100" className="input" value={r.monto} disabled={!puede} placeholder="USD" aria-label={`Monto de la cuota ${i + 1}`}
-                onChange={(e) => cambiarFila(i, { monto: e.target.value })} onBlur={() => guardarFilas(filas)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-              <input type="date" className="input" value={r.fecha} disabled={!puede} aria-label={`Día de cobro de la cuota ${i + 1}`}
-                onChange={(e) => cambiarFila(i, { fecha: e.target.value }, true)} />
-              {puede && <button type="button" className="tf-link" onClick={() => quitar(i)} aria-label={`Quitar la cuota ${i + 1}`}>Quitar</button>}
-            </div>
-          ))}
-          {puede && (
-            <div className="tf-cuotas-acc">
-              {filas.length < 12 && <button type="button" className="tf-link" onClick={agregar}>+ Agregar cuota</button>}
-              <button type="button" className="tf-link" onClick={() => guardarFilas(filas.slice(0, 1))}>Volver a un solo cobro</button>
-            </div>
-          )}
+      <div className="tf-cobro" role="group" aria-label={`Cuándo se cobra ${fase.label}`}>
+        <div className="tf-cobro-top">
+          <b>Cuándo se cobra</b>
+          <div className="tf-pagos" role="group" aria-label="¿En cuántos pagos?">
+            <span>¿En cuántos pagos?</span>
+            {PAGOS.map((k) => <button key={k} type="button" aria-pressed={n === k} disabled={!puede} onClick={() => cambiarPagos(k)}>{k}</button>)}
+          </div>
         </div>
-      ) : (puede && (
-        <div className="tf-cuotas-acc"><button type="button" className="tf-link" onClick={dividir}>Dividir en cuotas</button></div>
-      ))}
+        {filas.map((r, i) => (
+          <div className="tf-pago" key={i}>
+            <span className="tf-pago-n">{n === 1 ? 'Pago único' : `Cuota ${i + 1}`}</span>
+            <div><label className="tf-lbl" htmlFor={`${id}-d${i}`}>Se cobra el</label>
+              <input id={`${id}-d${i}`} type="date" className="input" value={r.fecha} disabled={!puede}
+                onChange={(e) => cambiarFila(i, { fecha: e.target.value }, true)} /></div>
+            <div><label className="tf-lbl" htmlFor={`${id}-c${i}`}>Monto (USD)</label>
+              {n === 1
+                ? <input id={`${id}-c${i}`} className="input" value={monto ? Number(monto).toLocaleString('es-AR') : ''} readOnly placeholder="Se toma del precio" />
+                : <input id={`${id}-c${i}`} type="number" min="0" step="100" className="input" value={r.monto} disabled={!puede} placeholder="0"
+                  onChange={(e) => cambiarFila(i, { monto: e.target.value })} onBlur={() => persistir(filas)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}</div>
+            <span className="tf-pago-d">{diaLindo(r.fecha) || (n === 1 && mes ? `Hoy cuenta en ${mesTxt(mes)}: elegí el día` : 'Elegí el día')}</span>
+          </div>
+        ))}
+        {n > 1 && (
+          <p className={`tf-cobro-tot${sinMonto >= 0 || falta !== 0 ? ' warn' : ''}`}>
+            <b>Total {enUsd(suma)}</b>
+            {sinMonto >= 0 ? ` · falta el monto de la cuota ${sinMonto + 1}` : falta > 0 ? ` · faltan ${enUsd(falta)} para llegar a ${enUsd(objetivo)}` : falta < 0 ? ` · sobran ${enUsd(-falta)} sobre ${enUsd(objetivo)}` : objetivo != null ? ' · coincide con el precio' : ''}
+          </p>
+        )}
+      </div>
     </div>
   )
 }
