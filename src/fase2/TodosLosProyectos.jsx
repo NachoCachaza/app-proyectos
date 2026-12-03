@@ -11,6 +11,7 @@ import {
 import {
   tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
 } from '../lib/fase2Tablero.js'
+import { Reuniones, CSS_SEMILLAS } from './Semillas.jsx'
 import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, LineaDestino, DestinoFicha, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
 import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
@@ -678,7 +679,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
 
   return (
     <div className="tf">
-      <style>{CSS}{CSS_COMERCIAL}</style>
+      <style>{CSS}{CSS_COMERCIAL}{CSS_SEMILLAS}</style>
       <button type="button" className="tf-back" onClick={onBack}><I2.chevR width={12} height={12} /> Volver</button>
 
       <header className="tf-fh">
@@ -694,6 +695,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
         <h3>En qué está</h3>
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
         {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
+        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} />
       </section>
       <section className="tf-sec" aria-label="Mi oferta">
         <h3>Mi oferta</h3>
