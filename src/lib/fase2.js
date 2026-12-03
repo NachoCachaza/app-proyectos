@@ -253,6 +253,8 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
         hablado: clip(e.hablado, 300), contactoAt: dia(e.contactoAt),
         motivo: perdido && MOTIVOS_PERDIDA.some((m) => m.key === e.motivo) ? e.motivo : '',
         motivoTexto: perdido ? clip(e.motivoTexto, 400) : '',
+        destino: OFERTAS_POSIBLES.includes(e.destino) ? e.destino : '',
+        destinoMotivo: clip(e.destinoMotivo, 160),
       }
     }
     if (e.tipo === 'proximo') {
@@ -464,11 +466,11 @@ export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = 
 export const idSeguimiento = (projectId) => `seguimiento-${projectId}`
 
 /** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
-export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', motivo = '', motivoTexto = '', by = null, now = new Date() } = {}) {
+export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', by = null, now = new Date() } = {}) {
   const at = iso(now)
   return {
     id: idSeguimiento(projectId), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt,
-    motivo, motivoTexto: clip(motivoTexto, 400), at, by: idLoose(by), updatedAt: at, deletedAt: null,
+    motivo, motivoTexto: clip(motivoTexto, 400), destino, destinoMotivo: clip(destinoMotivo, 160), at, by: idLoose(by), updatedAt: at, deletedAt: null,
   }
 }
 

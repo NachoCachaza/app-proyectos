@@ -96,6 +96,18 @@ export function ultimoContacto({ seguimiento, grupo, ultimaCall, ahora = new Dat
   return { at: c[0].at, dias: d == null ? null : Math.max(0, d), fuente: c[0].fuente, texto }
 }
 
+/**
+ * A qué fase iría un proyecto que todavía no tiene ninguna: lo que eligió la persona manda (`seguimiento.destino`);
+ * si no eligió, la app sólo sugiere la primera oferta que ya le calcula (`sugeridas`) y no cambia nada sola.
+ * `key` vacío = sin definir.
+ */
+export function destinoPosible({ seguimiento, sugeridas = [] } = {}) {
+  const manual = seguimiento && seguimiento.destino
+  const motivo = (seguimiento && seguimiento.destinoMotivo) || ''
+  if (manual) return { key: manual, motivo, manual: true, sugerido: '' }
+  return { key: '', motivo, manual: false, sugerido: sugeridas[0] || '' }
+}
+
 /** Regla vigente: ningún cliente más de 2 meses en la misma etapa. */
 export const DIAS_FRIO = 60
 
@@ -316,7 +328,9 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     }, 0)
     const paraVender = [['fase2', 'Fase 2'], ['fase3', 'Fase 3'], ['marketing', 'Marketing'], ['mantenimiento', 'Mantenimiento']]
       .filter(([k]) => ofertas[k] && (ofertas[k].estado === 'si' || ofertas[k].estado === 'pronto')).map(([, n]) => n)
+    const sugeridas = FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key)
     filas.push({
+      destino: destinoPosible({ seguimiento: v.seguimiento, sugeridas }),
       comercial: comercial.key,
       comercialManual: comercial.manual,
       abierto: seAbierto,
@@ -353,7 +367,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       miOferta: v.oferta ? { necesita: v.oferta.necesita, vision: v.oferta.vision, oferta: v.oferta.oferta, beneficios: v.oferta.beneficios, updatedAt: v.oferta.updatedAt } : null,
       oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
       asignadas: asignadasK,
-      sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
+      sugeridas,
       oferta: entrada ? { status: entrada.status, at: entrada.at, nota: entrada.note || '' } : null,
       queSigue: queSigue({ grupo, etapa, planDesactualizado: v.planDesactualizado }),
       proximo: v.proximo ? { texto: v.proximo.text, fecha: v.proximo.fecha, quien: v.proximo.quien, vencido } : null,

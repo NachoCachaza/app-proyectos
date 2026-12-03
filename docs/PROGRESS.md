@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: "Posible destino" en Sin asignar (pedido de Nacho)
+- **Qué se ve**: en "Sin asignar" cada tarjeta suma un chip con la fase a la que iría (*Posible Fase 2 / Fase 3 / Marketing / Mantenim.*) y, debajo, el porqué en una línea. Si nadie eligió, queda "Sin definir" (punteado). En esa columna la línea de último contacto se saca para que la tarjeta no crezca; sigue en la ficha y en "Repaso del día".
+- **Se elige a mano en la ficha** ("Posible destino" + "Por qué, en una línea", sólo si el proyecto no tiene fase asignada). La app sólo **sugiere** (chip punteado "Sugerido: Fase 2" y botón **Aplicar** en la ficha, a partir de `sugeridas`); nunca guarda sola. Cambiar el destino lleva Deshacer.
+- **Sin migración**: `destino` y `destinoMotivo` viajan en la misma nota `seguimiento` del proyecto (`fase2.js`, `destinoPosible` en `fase2Tablero.js`). No cambia en qué columna está el proyecto: eso lo sigue marcando arrastrar a una fase.
+- Probado: `npm test` (270, 3 casos nuevos en `tests/fase2-comercial.test.js`) y `npm run build`; navegador en modo local a 1440 oscuro (elegir destino, escribir el porqué, ver la tarjeta, Deshacer). Sin ver con datos reales ni a 375.
+
 ## 2026-12-03 · Fase 2: todos los proyectos con su estado comercial y repaso del día (pedido de Fede, daily del 03/12)
 - **Todos adentro**: el tablero muestra todos los proyectos de clientes sin sumarlos a mano (antes 10 de 29). Los que nadie ubicó van en "Sin asignar", a lo ancho arriba de las fases. Se fueron "Agregar proyecto" y "Sacar del tablero"; las filas `tablero` de `project_fase2` quedan porque guardan el trabajo de la oferta.
 - **Estado comercial** en la tarjeta (`src/fase2/Comercial.jsx`, `COMERCIAL` en `fase2Tablero.js`): Sin hablar, En seguimiento, Propuesta enviada, Esperando entrega, Ganado, Perdido, En pausa. Lo que marca la persona manda; si nadie marcó sale de la etapa del upsell y de la etapa del proyecto (`estadoComercial`). Se cambia desde el chip de la tarjeta o de la fila, optimista y con Deshacer.
