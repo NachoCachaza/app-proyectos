@@ -37,7 +37,7 @@ test('sin marca manual el estado sale de lo que la app ya sabe', () => {
   assert.equal(estadoComercial({ etapa: 'cerrada', stage: 'fase2' }).key, 'ganado')
   assert.equal(estadoComercial({ etapa: 'sin_hablar', stage: 'pausado' }).key, 'pausa')
   assert.equal(estadoComercial({ etapa: 'sin_hablar', stage: 'cancelado' }).key, 'perdido')
-  assert.deepEqual(estadoComercial({ etapa: 'sin_hablar', stage: 'pausado', seguimiento: { estado: 'esperando' } }), { key: 'esperando', manual: true })
+  assert.deepEqual(estadoComercial({ etapa: 'sin_hablar', stage: 'pausado', seguimiento: { estado: 'propuesta' } }), { key: 'propuesta', manual: true })
 })
 
 test('último contacto: gana lo más reciente y el texto es lo que anotó la persona', () => {

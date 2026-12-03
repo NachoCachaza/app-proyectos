@@ -63,7 +63,34 @@ export function cuotasDe(o) {
  * "Qué se habló" va en `hablado` y no en `text`: una versión vieja de la app o de la función fase2 leería
  * un `text` como nota común y se lo pasaría a la IA.
  */
-export const ESTADOS_COMERCIALES = ['sin_hablar', 'seguimiento', 'propuesta', 'esperando', 'ganado', 'perdido', 'pausa']
+export const ESTADOS_COMERCIALES = ['sin_hablar', 'seguimiento', 'propuesta', 'ganado', 'perdido', 'pausa']
+export const MAX_HISTORIAL = 30
+
+/** Cada contacto anotado: día, en qué estado estaba la venta y qué se habló. Lo más nuevo primero. */
+export function normalizarHistorial(h) {
+  if (!Array.isArray(h)) return []
+  const dia = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
+  const out = []
+  for (const x of h) {
+    if (!x || typeof x !== 'object') continue
+    const texto = clip(x.texto, 300)
+    const at = dia(x.at)
+    if (!texto || !at) continue
+    out.push({ at, estado: ESTADOS_COMERCIALES.includes(x.estado) ? x.estado : '', texto })
+    if (out.length >= MAX_HISTORIAL) break
+  }
+  return out
+}
+
+/** Suma un contacto al historial (el más nuevo arriba) sin repetir uno idéntico. */
+export function sumarContacto(historial, { at, estado = '', texto = '' } = {}) {
+  const base = normalizarHistorial(historial)
+  const nuevo = normalizarHistorial([{ at, estado, texto }])
+  if (!nuevo.length) return base
+  const n = nuevo[0]
+  if (base.some((x) => x.at === n.at && x.estado === n.estado && x.texto === n.texto)) return base
+  return [n, ...base].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, MAX_HISTORIAL)
+}
 export const MOTIVOS_PERDIDA = [
   { key: 'precio', label: 'Le pareció caro' },
   { key: 'sin_presupuesto', label: 'No tiene presupuesto' },
@@ -294,11 +321,11 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     if (e.tipo === 'seguimiento') {
       if (!base.projectId) return null
       const dia = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
-      const estado = ESTADOS_COMERCIALES.includes(e.estado) ? e.estado : ''
+      const estado = ESTADOS_COMERCIALES.includes(e.estado === 'esperando' ? 'propuesta' : e.estado) ? (e.estado === 'esperando' ? 'propuesta' : e.estado) : ''
       const perdido = estado === 'perdido'
       return {
         ...base, text: '', tipo: 'seguimiento', estado,
-        hablado: clip(e.hablado, 300), contactoAt: dia(e.contactoAt),
+        hablado: clip(e.hablado, 300), contactoAt: dia(e.contactoAt), historial: normalizarHistorial(e.historial),
         motivo: perdido && MOTIVOS_PERDIDA.some((m) => m.key === e.motivo) ? e.motivo : '',
         motivoTexto: perdido ? clip(e.motivoTexto, 400) : '',
         destino: OFERTAS_POSIBLES.includes(e.destino) ? e.destino : '',
@@ -535,10 +562,10 @@ export function sumarALaOferta(actual, texto) {
 export const idSeguimiento = (projectId) => `seguimiento-${projectId}`
 
 /** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
-export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', by = null, now = new Date() } = {}) {
+export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', historial = [], motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', by = null, now = new Date() } = {}) {
   const at = iso(now)
   return {
-    id: idSeguimiento(projectId), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt,
+    id: idSeguimiento(projectId), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt, historial: normalizarHistorial(historial),
     motivo, motivoTexto: clip(motivoTexto, 400), destino, destinoMotivo: clip(destinoMotivo, 160), at, by: idLoose(by), updatedAt: at, deletedAt: null,
   }
 }

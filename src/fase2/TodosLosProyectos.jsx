@@ -822,11 +822,11 @@ export default function TodosLosProyectos({ onOpenProject }) {
     aplicarEstado(f, estado)
   }
   const confirmarPerdido = (f, motivo, texto) => { setPerdiendo(null); aplicarEstado(f, 'perdido', motivo, texto) }
-  const cambiarContacto = (f, { contactoAt, hablado }) => {
+  const cambiarContacto = (f, { contactoAt, hablado, historial }) => {
     if (!puede) return
     const s = f.seguimiento
-    const antes = { contactoAt: (s && s.contactoAt) || '', hablado: (s && s.hablado) || '' }
-    guardarSeg(f.id, { contactoAt, hablado })
+    const antes = { contactoAt: (s && s.contactoAt) || '', hablado: (s && s.hablado) || '', historial: (s && s.historial) || [] }
+    guardarSeg(f.id, { contactoAt, hablado, historial })
     avisar('Contacto guardado', () => guardarSeg(f.id, antes))
   }
 
