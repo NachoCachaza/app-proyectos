@@ -1479,9 +1479,23 @@ export const ESQUEMA_OFERTA_IA = {
     vision: { type: 'string', description: 'Adónde quiere llegar el cliente, con sus palabras si las dijo. 1 o 2 oraciones.' },
     oferta: { type: 'string', description: 'Qué le ofrecemos y cómo le resuelve el problema. 3 a 5 oraciones, sin precio ni plazos.' },
     beneficios: { type: 'array', items: { type: 'string' }, description: 'De 3 a 5 beneficios concretos, cada uno atado a algo que dijo el cliente.' },
-    sugerencias: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 ideas cortas para complementar o mejorar la oferta: algo que podría necesitar y no pidió, una garantía, una pregunta que falta hacerle, un riesgo.' },
+    sugerencias: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 ideas cortas para complementar o mejorar la oferta: algo que podría necesitar y no pidió, una garantía, una pregunta que falta hacerle, un riesgo. Que apunten a la palanca más floja: resultado, certeza, rapidez o esfuerzo del cliente.' },
   },
 }
+
+/*
+ * Guía para armar ofertas (pedido de Nacho, inspirada en el marco de ofertas de Alex Hormozi, resumido con palabras
+ * propias; no es el texto del libro). La IA la usa para que el borrador y las sugerencias apunten a lo que hace que
+ * una oferta sea difícil de rechazar. Cambiarla requiere redeployar la función `fase2`.
+ */
+export const GUIA_OFERTA = `Cómo pensar una buena oferta (usalo para ordenar el borrador y para elegir las sugerencias):
+- El valor que el cliente siente sube con dos cosas y baja con otras dos: sube cuanto más grande es el resultado que sueña y cuanto más seguro está de que va a lograrlo con nosotros; baja cuanto más tarda en verlo y cuanto más esfuerzo o sacrificio le exige. Una buena oferta mueve las cuatro: resultado grande, más certeza, más rápido, menos trabajo para él.
+- Partí de sus problemas, no de nuestras funciones: cada beneficio tiene que responder a un problema que él dijo, con sus palabras si hay una cita.
+- Cada obstáculo o miedo que tiene para decir que sí es una chance de sumar algo que lo resuelva (un acompañamiento, una capacitación, un entregable que le ahorre trabajo). Mejor pocas cosas que apunten a un obstáculo real que una pila de extras sin relación.
+- Una garantía o una forma de bajar su riesgo (entregas por etapas, algo que pueda probar antes, qué pasa si no funciona) aumenta la certeza. No prometas resultados que el cliente no dijo ni que no podamos cumplir.
+- La urgencia o escasez sólo vale si es real (cupos del equipo, una fecha que ya tiene el cliente). Nunca la inventes.
+- Que se entienda de un vistazo: el resultado en una frase y la oferta con un nombre claro.
+- En las sugerencias, señalá cuál de esas palancas está más floja en la oferta de hoy (certeza, rapidez, esfuerzo, riesgo, resultado) y proponé algo concreto para mejorarla.`
 
 export const SISTEMA_OFERTA_IA = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida para dueños de negocio y les hace el marketing. Una persona del equipo te pide un borrador de la oferta de Fase 2 para un cliente que ya nos compró. Te pasamos el proyecto, lo que se habló en las llamadas y, si ya escribió algo, lo que tiene escrito.
 
@@ -1494,7 +1508,9 @@ Reglas:
 - beneficios: de 3 a 5, concretos, cada uno ligado a lo que dijo.
 - sugerencias: de 2 a 4 ideas cortas y accionables para complementar o mejorar la oferta.
 - Si la persona ya escribió algo, respetalo: completá lo que falta y no lo contradigas.
-- Escribí todo en español de Argentina, claro y corto, sin tecnicismos.`
+- Escribí todo en español de Argentina, claro y corto, sin tecnicismos.
+
+${GUIA_OFERTA}`
 
 /** La respuesta de la IA, saneada. `beneficios` queda como texto con un beneficio por línea. null si no sirve. */
 export function normalizarSugerenciaOferta(r) {
