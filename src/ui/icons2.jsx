@@ -324,6 +324,17 @@ export const I2 = {
       <text x="12" y="16" textAnchor="middle" fontSize="10.5" fontWeight="700" fontFamily="inherit" stroke="none" fill="currentColor">3</text>
     </svg>
   ),
+  // Presentaciones: un objetivo en el centro con ramas.
+  tree: (p) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={W} strokeLinecap="round" strokeLinejoin="round" {...p}>
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" opacity=".18" stroke="none"/>
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M9.4 10.2 5.6 6.6M14.6 10.2l3.8-3.6M12 15.2V19"/>
+      <circle cx="4.6" cy="5.6" r="1.6"/>
+      <circle cx="19.4" cy="5.6" r="1.6"/>
+      <circle cx="12" cy="20.4" r="1.4"/>
+    </svg>
+  ),
 
   rocket: (p) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={W} strokeLinecap="round" strokeLinejoin="round" {...p}>

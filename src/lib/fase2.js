@@ -335,6 +335,12 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
         cerradaAt: e.ronda === 'fase3' ? '' : iso(e.cerradaAt) || '',
       }
     }
+    // Presentación guiada (src/lib/presentaciones.js la normaliza): acá sólo pasa entera, sin `text`.
+    if (e.tipo === 'presentacion') {
+      if (!base.projectId) return null
+      const { id: _i, projectId: _p, kind: _k, at: _a, by: _b, updatedAt: _u, deletedAt: _d, ...resto } = e
+      return { ...resto, ...base, text: '', tipo: 'presentacion' }
+    }
     if (e.tipo === 'proximo') {
       const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
       const t = clip(e.text, 300)
