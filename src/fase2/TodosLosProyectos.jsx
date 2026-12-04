@@ -6,7 +6,7 @@ import { projectProgress } from '../lib/progress.js'
 import { stageMeta } from '../lib/stages.js'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
-  puedeVerFase2, puedeEditarFase2, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, normalizarCuotas, ESTADOS_OPORTUNIDAD, usd,
+  puedeVerFase2, puedeEditarFase2, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, idOfertaRonda, normalizarCuotas, ESTADOS_OPORTUNIDAD, usd,
 } from '../lib/fase2.js'
 import {
   tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
@@ -234,6 +234,14 @@ const CSS = `
 .tb-tile span{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint)}
 .tb-tile b{font-size:20px;letter-spacing:-.02em;line-height:1.15;color:var(--c)}
 .tb-tile small{font-size:11.5px;color:var(--text-dim)}
+.tf-rondas{display:inline-flex;gap:4px;padding:3px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);margin-left:auto}
+.tf-rondas button{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border:0;border-radius:9px;cursor:pointer;font-size:13px;font-weight:650;color:var(--text-dim);background:transparent;transition:color .2s var(--e),background .2s var(--e)}
+.tf-rondas button small{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--green)}
+.tf-rondas button:hover{color:var(--text)}
+.tf-rondas button[aria-selected="true"]{color:var(--text);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
+.tf-ronda-nota{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 14px;border-radius:12px;font-size:13px;line-height:1.5;background:var(--bg-elevated);box-shadow:inset 3px 0 0 var(--text-faint),inset 0 0 0 1px var(--border)}
+.tf-ronda-nota.ok{box-shadow:inset 3px 0 0 var(--green),inset 0 0 0 1px var(--border)}
+.tf-ronda-conf{display:inline-flex;gap:8px}
 .tf-opf{display:flex;align-items:stretch;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .tf-opf-izq{display:grid;gap:12px;align-content:center;min-width:0}
 .tf-opf-t{display:flex;align-items:center;gap:10px;margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em}
@@ -408,7 +416,7 @@ function ProximoPaso({ proximo, puede, store, projectId, myId, equipo }) {
   )
 }
 
-function MiOferta({ oferta, f, puede, store, projectId, myId, supabase }) {
+function MiOferta({ oferta, f, puede, store, projectId, myId, supabase, ronda = 'fase2' }) {
   const ini = () => ({ necesita: oferta?.necesita || '', vision: oferta?.vision || '', oferta: oferta?.oferta || '', beneficios: oferta?.beneficios || '' })
   const [c, setC] = useState(ini)
   const [copiado, setCopiado] = useState(false)
@@ -433,10 +441,10 @@ function MiOferta({ oferta, f, puede, store, projectId, myId, supabase }) {
   const vacia = !Object.values(c).some((v) => v.trim())
   const guardar = () => {
     if (!puede || vacia) return
-    const id = `oferta-${projectId}`
+    const id = idOfertaRonda(projectId, ronda)
     if ((store.items || []).some((e) => e.id === id)) {
-      store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'oferta', projectId, text: '', ...c, updatedAt: new Date().toISOString(), by: myId || null }))
-    } else store.create(nuevaOferta({ projectId, campos: c, by: myId || null }))
+      store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'oferta', projectId, ronda, text: '', ...c, updatedAt: new Date().toISOString(), by: myId || null }))
+    } else store.create(nuevaOferta({ projectId, ronda, campos: c, by: myId || null }))
   }
   const precios = FASES.filter((x) => f.asignadas.includes(x.key) && f.oportunidades[x.key]).map((x) => ({ fase: x.label, monto: f.oportunidades[x.key].monto, mes: f.oportunidades[x.key].mes ? mesTxt(f.oportunidades[x.key].mes) : '' }))
   const copiar = async () => {
@@ -610,11 +618,20 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
   )
 }
 
-function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDestino }) {
+function Ficha({ f: fila, f3, onCerrar, onReabrir, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDestino }) {
   const { data, myId, plans, fase2Store, supabase } = useApp()
-  const project = f.project
+  const project = fila.project
   const me = (data.team || []).find((u) => u.id === myId)
-  const puede = !!fase2Store && !esSoloLectura() && (!me || puedeEditarFase2(me))
+  const puedeBase = !!fase2Store && !esSoloLectura() && (!me || puedeEditarFase2(me))
+  // Rondas: con la Fase 2 cerrada hay dos pestañas. La Fase 2 queda guardada y de lectura; la Fase 3 empieza limpia.
+  const cierre = fila.cierre || ''
+  const [ronda, setRonda] = useState(cierre ? 'fase3' : 'fase2')
+  useEffect(() => { setRonda(cierre ? 'fase3' : 'fase2') }, [cierre, project.id])
+  const [confirmando, setConfirmando] = useState(false)
+  useEffect(() => { setConfirmando(false) }, [project.id, cierre])
+  const f = ronda === 'fase3' && f3 ? f3 : fila
+  const lectura = ronda === 'fase2' && !!cierre
+  const puede = puedeBase && !lectura
   const plan = project.planId ? (plans || []).find((p) => p.id === project.planId) || null : null
   const [filas, setFilas] = useState([])
 
@@ -646,8 +663,8 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
   }, [filas, data.calls, fase2Store?.items, project.id])
 
   const ficha = useMemo(
-    () => fichaProyecto({ project, plan, entradas: fase2Store?.items || [], llamadas, pct: f.pct }),
-    [project, plan, fase2Store?.items, llamadas, f.pct],
+    () => fichaProyecto({ project, plan, entradas: fase2Store?.items || [], llamadas, pct: f.pct, ronda: f.ronda || 'fase2' }),
+    [project, plan, fase2Store?.items, llamadas, f.pct, f.ronda],
   )
   const d = ficha.desarrollo
   const pr = d.proyeccion
@@ -663,18 +680,43 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
           <h1>{f.cliente || f.proyecto}</h1>
           <p>{f.cliente ? `${f.proyecto} · ` : ''}{ficha.stageLabel} · {d.pct}% de avance{d.diasDesarrollo != null && d.diasDesarrollo >= 0 ? ` · ${d.diasDesarrollo} días de desarrollo` : ''}</p>
         </div>
+        {cierre && f3 && (
+          <div className="tf-rondas" role="tablist" aria-label="Ronda del proyecto">
+            <button type="button" role="tab" aria-selected={ronda === 'fase2'} onClick={() => setRonda('fase2')}>Fase 2 <small>Ganada</small></button>
+            <button type="button" role="tab" aria-selected={ronda === 'fase3'} onClick={() => setRonda('fase3')}>Fase 3</button>
+          </div>
+        )}
         <button type="button" className="tf-dl" onClick={() => onOpenProject(project.id)}>Abrir el proyecto <I2.arrowRight width={13} height={13} /></button>
       </header>
 
       <section className="tf-sec" aria-label="En qué está">
         <h3>En qué está</h3>
+        {lectura && (
+          <div className="tf-ronda-nota" role="status">
+            <span><b>Fase 2 cerrada</b> el {fmtDay(cierre)}. Quedó guardada como estaba: acá sólo se mira.</span>
+            {puedeBase && <button type="button" className="tf-link" onClick={() => onReabrir(fila)}>Reabrir la Fase 2</button>}
+          </div>
+        )}
+        {!cierre && ronda === 'fase2' && puedeBase && f.comercial === 'ganado' && (
+          <div className="tf-ronda-nota ok" role="status">
+            <span><b>Esta Fase 2 ya está ganada.</b> Cerrala para guardarla como está y empezar la Fase 3 con una ficha nueva.</span>
+            {confirmando
+              ? (
+                <span className="tf-ronda-conf">
+                  <button type="button" className="tf-save" onClick={() => { setConfirmando(false); onCerrar(fila) }}>Sí, cerrar</button>
+                  <button type="button" className="tf-ghost" onClick={() => setConfirmando(false)}>Cancelar</button>
+                </span>
+              )
+              : <button type="button" className="tf-save" onClick={() => setConfirmando(true)}>Cerrar Fase 2 y empezar Fase 3</button>}
+          </div>
+        )}
         <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
         {!f.asignadas.length && <DestinoFicha f={f} puede={puede} onDestino={onDestino} />}
-        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} f={f} ideas={ficha.ideas} />
+        <Reuniones items={fase2Store?.items || []} projectId={project.id} puede={puede} store={fase2Store} myId={myId} f={f} ideas={ficha.ideas} ronda={f.ronda || 'fase2'} />
       </section>
       <section className="tf-sec" aria-label="Mi oferta">
         <h3>Mi oferta</h3>
-        <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} />
+        <MiOferta key={f.ronda || 'fase2'} oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} ronda={f.ronda || 'fase2'} />
       </section>
       <section className="tf-sec" aria-label="Oportunidad">
         <h3>Oportunidad</h3>
@@ -710,7 +752,7 @@ function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo, onDes
       <section className="tf-sec" aria-label="Call analizada">
         <h3>Call analizada</h3>
         <p className="tf-sub">Pegá el link de Fathom o el texto de la llamada: la IA la analiza.</p>
-        <Fase2Section project={project} compact soloCalls />
+        <Fase2Section project={project} compact soloCalls ronda={f.ronda || 'fase2'} soloLectura={lectura} />
       </section>
       <section className="tf-sec" aria-label="Cómo va el desarrollo">
         <h3>Cómo va el desarrollo</h3>
@@ -804,6 +846,13 @@ export default function TodosLosProyectos({ onOpenProject }) {
     })
   }, [data.projects, data.clients, items, plans, grupos])
 
+  // La ficha de la Fase 3: la misma fila del tablero pero armada con lo que se creó desde el cierre de la Fase 2.
+  const filaFase3 = useMemo(() => {
+    const e = sel ? filas.find((x) => x.id === sel) : null
+    if (!e || !e.cierre) return null
+    return tableroFase2({ proyectos: [e.project], clientes: data.clients || [], entradas: items, grupos, ronda: 'fase3', progresoDe: () => e.pct }).filas[0] || null
+  }, [sel, filas, data.clients, items, grupos])
+
   const visibles = useMemo(() => filtrarTablero(filas, { q }), [filas, q])
   const columnas = useMemo(() => columnasPorFase(visibles, { mes }), [visibles, mes])
   const meses = useMemo(() => mesesDisponibles(filas), [filas])
@@ -818,11 +867,29 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const cargando = !!fase2Store && fase2Store.ready === false && filas.length === 0
 
   /* ── Seguimiento comercial: una nota por proyecto, optimista y con Deshacer ── */
-  const guardarSeg = (projectId, campos) => {
+  const guardarSeg = (projectId, campos, ronda = 'fase2') => {
+    const id = idSeguimiento(projectId, ronda)
+    if (itemsVivos.current.some((x) => x.id === id)) {
+      fase2Store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'seguimiento', projectId, ronda, text: '', deletedAt: null, ...campos, updatedAt: new Date().toISOString(), by: myId || null }))
+    } else fase2Store.create(nuevoSeguimiento({ projectId, ronda, ...campos, by: myId || null }))
+  }
+  // Cerrar la Fase 2 (y empezar la Fase 3) es anotar el día en el seguimiento de la Fase 2; reabrirla lo borra.
+  const fijarCierre = (projectId, valor) => {
     const id = idSeguimiento(projectId)
     if (itemsVivos.current.some((x) => x.id === id)) {
-      fase2Store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'seguimiento', projectId, text: '', deletedAt: null, ...campos, updatedAt: new Date().toISOString(), by: myId || null }))
-    } else fase2Store.create(nuevoSeguimiento({ projectId, ...campos, by: myId || null }))
+      fase2Store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'seguimiento', projectId, ronda: 'fase2', text: '', deletedAt: null, cerradaAt: valor, updatedAt: new Date().toISOString(), by: myId || null }))
+    } else fase2Store.create(nuevoSeguimiento({ projectId, estado: 'ganado', cerradaAt: valor, by: myId || null }))
+  }
+  const cerrarFase = (f) => {
+    if (!puede || f.cierre) return
+    fijarCierre(f.id, new Date().toISOString())
+    avisar(`${f.cliente || f.proyecto}: Fase 2 cerrada, empezó la Fase 3`, () => fijarCierre(f.id, ''))
+  }
+  const reabrirFase = (f) => {
+    if (!puede || !f.cierre) return
+    const antes = f.cierre
+    fijarCierre(f.id, '')
+    avisar(`${f.cliente || f.proyecto}: Fase 2 reabierta`, () => fijarCierre(f.id, antes))
   }
   const avisar = (texto, deshacer) => setAviso({ texto, deshacer: deshacer ? () => { deshacer(); setAviso(null) } : null })
   const nombre = (f) => f.cliente || f.proyecto
@@ -831,8 +898,8 @@ export default function TodosLosProyectos({ onOpenProject }) {
     if (!puede) return
     const s = f.seguimiento
     const antes = { estado: (s && s.estado) || '', motivo: (s && s.motivo) || '', motivoTexto: (s && s.motivoTexto) || '' }
-    guardarSeg(f.id, { estado, motivo, motivoTexto })
-    avisar(`${nombre(f)}: ${comercialMeta(estado).label.toLowerCase()}`, () => guardarSeg(f.id, antes))
+    guardarSeg(f.id, { estado, motivo, motivoTexto }, f.ronda)
+    avisar(`${nombre(f)}: ${comercialMeta(estado).label.toLowerCase()}`, () => guardarSeg(f.id, antes, f.ronda))
   }
   // Perder un cliente pide el motivo antes de guardar: es lo que después se repasa para entender en qué fallamos.
   const cambiarEstado = (f, estado) => {
@@ -845,16 +912,16 @@ export default function TodosLosProyectos({ onOpenProject }) {
     if (!puede) return
     const s = f.seguimiento
     const antes = { contactoAt: (s && s.contactoAt) || '', hablado: (s && s.hablado) || '', historial: (s && s.historial) || [] }
-    guardarSeg(f.id, { contactoAt, hablado, historial })
-    avisar('Contacto guardado', () => guardarSeg(f.id, antes))
+    guardarSeg(f.id, { contactoAt, hablado, historial }, f.ronda)
+    avisar('Contacto guardado', () => guardarSeg(f.id, antes, f.ronda))
   }
 
   const cambiarDestino = (f, { destino, destinoMotivo }) => {
     if (!puede) return
     const s = f.seguimiento
     const antes = { destino: (s && s.destino) || '', destinoMotivo: (s && s.destinoMotivo) || '' }
-    guardarSeg(f.id, { destino, destinoMotivo })
-    avisar(`${nombre(f)}: ${destino ? `posible ${(FASES.find((x) => x.key === destino) || {}).corta}` : 'destino sin definir'}`, () => guardarSeg(f.id, antes))
+    guardarSeg(f.id, { destino, destinoMotivo }, f.ronda)
+    avisar(`${nombre(f)}: ${destino ? `posible ${(FASES.find((x) => x.key === destino) || {}).corta}` : 'destino sin definir'}`, () => guardarSeg(f.id, antes, f.ronda))
   }
 
   const alternar = (f, clave, entra) => {
@@ -912,7 +979,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   if (elegida) {
     return (
       <>
-        <Ficha f={elegida} onBack={() => setSel(null)} onOpenProject={onOpenProject} onEstado={cambiarEstado} onContacto={cambiarContacto} onMotivo={setPerdiendo} onDestino={cambiarDestino} />
+        <Ficha f={elegida} f3={filaFase3} onCerrar={cerrarFase} onReabrir={reabrirFase} onBack={() => setSel(null)} onOpenProject={onOpenProject} onEstado={cambiarEstado} onContacto={cambiarContacto} onMotivo={setPerdiendo} onDestino={cambiarDestino} />
         {extras}
       </>
     )

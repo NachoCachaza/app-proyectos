@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { I2 } from '../ui/icons2.jsx'
-import { nuevaSemilla, nuevaOferta, reunionesYSemillas, sumarALaOferta, marcarBorrada } from '../lib/fase2.js'
+import { nuevaSemilla, nuevaOferta, reunionesYSemillas, sumarALaOferta, marcarBorrada, idOfertaRonda } from '../lib/fase2.js'
 import { FASES } from '../lib/fase2Tablero.js'
 
 /*
@@ -126,8 +126,8 @@ export function AvisoOferta({ aviso, onDeshacer }) {
  * Todo lo que se puede hacer con las semillas de un proyecto: reaccionar (Gustó / No gustó), llevar una a la oferta
  * (con Deshacer) y sumar una a mano. Lo comparten la ficha (resumen) y cada call analizada.
  */
-export function useSemillas({ items, projectId, puede, store, myId, ideas = [] }) {
-  const base = useMemo(() => reunionesYSemillas(items, projectId), [items, projectId])
+export function useSemillas({ items, projectId, puede, store, myId, ideas = [], ronda = 'fase2' }) {
+  const base = useMemo(() => reunionesYSemillas(items, projectId, ronda), [items, projectId, ronda])
   const otrasIdeas = useMemo(() => ideas.map(ideaComoSemilla), [ideas])
   const v = useMemo(() => ({
     ...base,
@@ -136,7 +136,7 @@ export function useSemillas({ items, projectId, puede, store, myId, ideas = [] }
   }), [base, otrasIdeas])
   const [aviso, setAviso] = useState(null)
   const timer = useRef(null)
-  const idOferta = `oferta-${projectId}`
+  const idOferta = idOfertaRonda(projectId, ronda)
 
   const reaccionar = (s, reaccion, callId = '') => {
     if (!puede || !store) return
@@ -157,8 +157,8 @@ export function useSemillas({ items, projectId, puede, store, myId, ideas = [] }
     const antes = actual ? (actual.oferta || '') : ''
     const nuevo = sumarALaOferta(antes, s.texto)
     if (nuevo === antes) { setAviso({ msg: 'No entra: la oferta ya tiene esa línea o llegó al tope de largo.' }); clearTimeout(timer.current); timer.current = setTimeout(() => setAviso(null), 5000); return }
-    if (actual) store.patch(idOferta, (x) => ({ ...x, kind: 'nota', tipo: 'oferta', projectId, text: '', oferta: nuevo, updatedAt: ahora, by: myId || null }))
-    else store.create(nuevaOferta({ projectId, campos: { oferta: nuevo }, by: myId || null }))
+    if (actual) store.patch(idOferta, (x) => ({ ...x, kind: 'nota', tipo: 'oferta', projectId, ronda, text: '', oferta: nuevo, updatedAt: ahora, by: myId || null }))
+    else store.create(nuevaOferta({ projectId, ronda, campos: { oferta: nuevo }, by: myId || null }))
     if ((store.items || []).some((x) => x.id === s.id)) {
       store.patch(s.id, (x) => ({ ...x, kind: 'nota', tipo: 'semilla', llevadaAt: ahora, updatedAt: ahora, by: myId || null }))
     } else {
@@ -191,8 +191,8 @@ export function useSemillas({ items, projectId, puede, store, myId, ideas = [] }
 }
 
 /** Lo que se ofrece: resumen de las reacciones y, si las hay, las semillas e ideas sueltas (sin call). */
-export function Reuniones({ items, projectId, puede, store, myId, f, ideas = [] }) {
-  const sem = useSemillas({ items, projectId, puede, store, myId, ideas })
+export function Reuniones({ items, projectId, puede, store, myId, f, ideas = [], ronda = 'fase2' }) {
+  const sem = useSemillas({ items, projectId, puede, store, myId, ideas, ronda })
   const { v, otrasIdeas } = sem
   const [texto, setTexto] = useState('')
   const sumar = async () => { if (await sem.sumar(texto, '')) setTexto('') }
