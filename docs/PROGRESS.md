@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Fase 3: el tablero muestra la Fase 3 de los proyectos cerrados — parte 3 de 3 (pedido de Nacho)
+- Un proyecto que cerró su Fase 2 aparece **en las dos columnas**: en **Fase 2** como ganado (con su plata) y en **Fase 3** con su propio estado ("Sin hablar" al empezar) y su propio contacto. Abrir cualquiera de las dos tarjetas lleva a la ficha, que abre en la pestaña Fase 3.
+- La tarjeta de la Fase 3 de un proyecto cerrado no se arrastra (su lugar es la Fase 3). Se puede cambiar su estado desde la propia tarjeta: se guarda en el seguimiento de la Fase 3.
+- La plata no se repite: los totales y el filtro por mes suman la Fase 2 ganada (en el mes en que se cobra cada cuota) y, aparte, la oportunidad de la Fase 3. Si la fila de la Fase 2 también tenía la Fase 3 marcada, no cuenta dos veces.
+- Sin proyectos cerrados el tablero es el de siempre. El CSV y el "Repaso del día" siguen con la fila de la Fase 2 por ahora.
+- Sin migración ni redeploy. Probado: `npm test` (307, 4 casos nuevos en `tests/fase3-rondas.test.js`) y `npm run build`; navegador en modo local a 1440 con YExamPrep cerrado (una tarjeta en cada columna, la de Fase 3 no arrastrable, totales sin repetir). Sin ver a 375 ni con datos reales.
+
 ## 2026-12-04 · Fase 3: pestañas y cierre de la Fase 2 en la ficha — parte 2 de 3 (pedido de Nacho)
 - Cuando la Fase 2 de un proyecto está en **Ganado** aparece, en "En qué está", el aviso **"Esta Fase 2 ya está ganada"** con el botón **Cerrar Fase 2 y empezar Fase 3** (pide confirmación y deja un Deshacer).
 - Al cerrar, arriba de la ficha, al lado de "Abrir el proyecto", aparecen dos pestañas: **Fase 2 (Ganada)** y **Fase 3**. La ficha abre en la Fase 3.
