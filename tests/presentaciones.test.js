@@ -1,62 +1,112 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizarEntradaStore, esNotaComun } from '../src/lib/fase2.js'
-import { borradorPresentacion, normalizarPresentacion, presentaciones, layoutArbol, pasosPresentacion, camara } from '../src/lib/presentaciones.js'
+import {
+  RAIZ, borradorPresentacion, normalizarPresentacion, presentaciones, layoutArbol, pasosPresentacion, camara,
+  agregarHijo, borrarNodo, moverNodo, reordenar, cambiarNodo, sugerenciasPresentacion, imagenValida, demoValida, hijosDe,
+} from '../src/lib/presentaciones.js'
 
 const AHORA = new Date('2026-12-03T12:00:00Z')
 const proyecto = { id: 'p1', name: 'App Evoria', client: 'Evoria' }
+const propuesta = {
+  id: 'p1', projectId: 'p1', kind: 'propuesta', estado: 'lista',
+  deseo: { fondo: { texto: 'Duplicar las ventas sin sumar gente' } },
+  situacion: { A: { texto: 'Todo a mano en planillas' }, B: { texto: 'Ventas automáticas' } },
+  queVender: [
+    { titulo: 'Cobros online', porQue: 'Pierde ventas', incluye: ['Checkout', 'Recordatorios'] },
+    { titulo: 'Panel de métricas', incluye: ['Tablero diario'] },
+    { titulo: 'Sacado', quitado: true },
+  ],
+  siguientePaso: 'Arrancamos el lunes',
+}
 
-test('sin datos de Fase 2 el borrador es una plantilla de tres ramas', () => {
-  const p = borradorPresentacion({ project: proyecto, items: [], now: AHORA })
+test('una presentación nueva arranca sólo con el objetivo (el deseo de fondo) y lo de hoy', () => {
+  const p = borradorPresentacion({ project: proyecto, items: [propuesta], now: AHORA })
   assert.equal(p.tipo, 'presentacion')
   assert.equal(p.text, '')
-  assert.equal(p.ramas.length, 3)
   assert.equal(p.titulo, 'Evoria · Fase 2')
-  assert.match(p.valor.esfuerzo, /done for you/)
-})
-
-test('con la propuesta de la IA cada cosa a vender es una rama y lo que incluye son sus cómo', () => {
-  const items = [{
-    id: 'p1', projectId: 'p1', kind: 'propuesta', estado: 'lista',
-    deseo: { fondo: { texto: 'Duplicar las ventas sin sumar gente' } },
-    situacion: { A: { texto: 'Todo a mano en planillas' }, B: { texto: 'Ventas automáticas' } },
-    queVender: [
-      { titulo: 'Cobros online', porQue: 'Pierde ventas', paraQue: 'Cobrar al toque', incluye: ['Checkout', 'Recordatorios'], semanas: 3 },
-      { titulo: 'Panel de métricas', incluye: ['Tablero diario'], semanas: 2 },
-      { titulo: 'Sacado', quitado: true },
-    ],
-    siguientePaso: 'Arrancamos el lunes',
-  }]
-  const p = borradorPresentacion({ project: proyecto, items, now: AHORA })
   assert.equal(p.objetivo, 'Duplicar las ventas sin sumar gente')
   assert.equal(p.hoy, 'Todo a mano en planillas')
-  assert.deepEqual(p.ramas.map((r) => r.titulo), ['Cobros online', 'Panel de métricas'])
-  assert.deepEqual(p.ramas[0].comos.map((c) => c.titulo), ['Checkout', 'Recordatorios'])
-  assert.equal(p.valor.tiempo, '5 semanas')
+  assert.equal(p.nodos.length, 1)
   assert.equal(p.cierre, 'Arrancamos el lunes')
 })
 
-test('la presentación sobrevive al store de Fase 2 y no es una nota común', () => {
-  const p = borradorPresentacion({ project: proyecto, now: AHORA })
+test('armada con la Fase 2: cada cosa a vender es una rama y lo que incluye cuelga de ella', () => {
+  const p = borradorPresentacion({ project: proyecto, items: [propuesta], conRamas: true, now: AHORA })
+  const ramas = hijosDe(p.nodos, RAIZ)
+  assert.deepEqual(ramas.map((r) => r.titulo), ['Cobros online', 'Panel de métricas'])
+  assert.deepEqual(hijosDe(p.nodos, ramas[0].id).map((c) => c.titulo), ['Checkout', 'Recordatorios'])
+  assert.ok(p.nodos.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y)))
+})
+
+test('la versión vieja (ramas con cómo) se lee como árbol', () => {
+  const p = normalizarPresentacion({ id: 'x', projectId: 'p1', objetivo: 'Crecer', ramas: [{ id: 'r1', titulo: 'Ventas', comos: [{ id: 'c1', titulo: 'Checkout' }] }] })
+  assert.equal(p.objetivo, 'Crecer')
+  assert.equal(p.nodos.find((n) => n.id === 'c1').padre, 'r1')
+  assert.equal(p.nodos.find((n) => n.id === 'r1').padre, RAIZ)
+})
+
+test('sobrevive al store de Fase 2, no es nota común y lo borrado no se lista', () => {
+  const p = borradorPresentacion({ project: proyecto, items: [propuesta], conRamas: true, now: AHORA })
   const guardada = normalizarEntradaStore(JSON.parse(JSON.stringify(p)))
   assert.equal(esNotaComun(guardada), false)
   const [vuelta] = presentaciones([guardada])
-  assert.equal(vuelta.id, p.id)
-  assert.deepEqual(vuelta.ramas, p.ramas)
+  assert.deepEqual(vuelta.nodos, p.nodos)
   assert.equal(presentaciones([{ ...guardada, deletedAt: AHORA.toISOString() }]).length, 0)
 })
 
-test('sin objetivo o sin proyecto no hay presentación', () => {
-  assert.equal(normalizarPresentacion({ projectId: 'p1', objetivo: '  ' }), null)
-  assert.equal(normalizarPresentacion({ objetivo: 'x' }), null)
+test('editar el árbol: sumar, mover, reordenar, borrar con sus hijos; sin ciclos ni huérfanos', () => {
+  let a = { nodos: borradorPresentacion({ project: proyecto, now: AHORA }).nodos }
+  a = agregarHijo(a, RAIZ, { id: 'a', titulo: 'A' })
+  a = agregarHijo(a, RAIZ, { id: 'b', titulo: 'B' })
+  a = agregarHijo(a, 'a', { id: 'a1', titulo: 'A1' })
+  assert.deepEqual(hijosDe(a.nodos, RAIZ).map((n) => n.id), ['a', 'b'])
+  a = reordenar(a, 'b', -1)
+  assert.deepEqual(hijosDe(a.nodos, RAIZ).map((n) => n.id), ['b', 'a'])
+  assert.equal(moverNodo(a, 'a', 'a1'), a, 'no se cuelga de un descendiente')
+  a = moverNodo(a, 'a1', 'b')
+  assert.equal(a.nodos.find((n) => n.id === 'a1').padre, 'b')
+  a = borrarNodo(a, 'b')
+  assert.deepEqual(a.nodos.map((n) => n.id).sort(), ['a', RAIZ].sort())
+  assert.equal(borrarNodo(a, RAIZ), a)
+  const p = normalizarPresentacion({ projectId: 'p1', nodos: [...a.nodos, { id: 'h', padre: 'nadie', titulo: 'Huérfano', x: 0, y: 0 }] })
+  assert.equal(p.nodos.some((n) => n.id === 'h'), false)
+  const c = cambiarNodo(a, 'a', { titulo: 'Nuevo', padre: 'x' })
+  assert.equal(c.nodos.find((n) => n.id === 'a').padre, RAIZ)
 })
 
-test('el guion muestra el objetivo, cada rama con sus cómo, el mapa y el valor; la cámara encuadra', () => {
-  const p = borradorPresentacion({ project: proyecto, now: AHORA })
+test('imágenes y demos: sólo rutas del bucket, https, data chicas y links http(s)', () => {
+  assert.equal(imagenValida('p1/abc.webp'), 'p1/abc.webp')
+  assert.equal(imagenValida('https://x.com/a.png'), 'https://x.com/a.png')
+  assert.equal(imagenValida('javascript:alert(1)'), '')
+  assert.equal(demoValida('javascript:alert(1)'), '')
+  assert.equal(demoValida('https://irowing.app'), 'https://irowing.app/')
+})
+
+test('el guion: objetivo, cada rama, hojas juntas, reverso y demo suman pasos; cierra con mapa y valor', () => {
+  let a = { nodos: borradorPresentacion({ project: proyecto, now: AHORA }).nodos }
+  a = agregarHijo(a, RAIZ, { id: 'r1', titulo: 'Ventas' })
+  a = agregarHijo(a, 'r1', { id: 'h1', titulo: 'Checkout' })
+  a = agregarHijo(a, 'r1', { id: 'h2', titulo: 'Recordatorios' })
+  a = agregarHijo(a, RAIZ, { id: 'r2', titulo: 'Landing', reverso: 'La sorpresa', demo: 'https://demo.insights.app' })
+  const p = normalizarPresentacion({ projectId: 'p1', hoy: 'Hoy', nodos: a.nodos })
   const pasos = pasosPresentacion(p)
-  assert.deepEqual(pasos.map((x) => x.tipo), ['portada', 'objetivo', 'rama', 'comos', 'rama', 'comos', 'rama', 'comos', 'mapa', 'valor'])
-  const nodos = layoutArbol(p)
-  assert.equal(nodos.length, 1 + 3 + 4)
-  const c = camara(nodos, null, 1600, 900)
-  assert.ok(c.s > 0 && c.s < 1)
+  assert.deepEqual(pasos.map((x) => x.tipo), ['portada', 'hoy', 'objetivo', 'nodo', 'grupo', 'nodo', 'girar', 'demo', 'mapa', 'valor'])
+  assert.deepEqual(pasos.at(-1).girados, ['r2'])
+  const c = camara(layoutArbol(p), null, 1600, 900)
+  assert.ok(c.s > 0 && c.s < 1.2)
+})
+
+test('sugerencias: objetivo, calls (sin las que no gustaron), ideas, lo que se propuso vender y demos', () => {
+  const reuniones = [{ callId: 'c1', titulo: 'Kickoff', at: '', semillas: [
+    { id: 's1', texto: 'Cobrar online', cita: 'perdemos ventas', reaccion: '' },
+    { id: 's2', texto: 'App de remo', cita: '', reaccion: 'gusto' },
+    { id: 's3', texto: 'No va', cita: '', reaccion: 'no_gusto' },
+  ] }]
+  const s = sugerenciasPresentacion({ items: [propuesta, { id: 'i1', projectId: 'p1', kind: 'nota', tipo: 'idea', text: 'Ranking de remeros', estado: 'pensada' }], projectId: 'p1', reuniones, demos: [{ titulo: 'Landing', url: 'https://x.app' }, { url: 'javascript:1' }] })
+  assert.deepEqual(s.objetivos, ['Duplicar las ventas sin sumar gente', 'Ventas automáticas'])
+  assert.deepEqual(s.calls[0].items.map((x) => x.texto), ['App de remo', 'Cobrar online'])
+  assert.deepEqual(s.ideas.map((x) => x.texto), ['Ranking de remeros'])
+  assert.deepEqual(s.vender.map((x) => x.texto), ['Cobros online', 'Panel de métricas'])
+  assert.deepEqual(s.demos.map((x) => x.url), ['https://x.app/'])
 })
