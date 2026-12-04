@@ -439,6 +439,32 @@ export function columnasPorFase(filas, { mes = 'todos' } = {}) {
   return cols
 }
 
+/**
+ * Los proyectos que ya cerraron su Fase 2 tienen una segunda fila, la de la Fase 3 (`tableroFase2` con `ronda: 'fase3'`).
+ * La Fase 2 queda como estaba, ganada y con su plata; la Fase 3 va sola en su columna con su estado. Para que una
+ * misma plata no cuente dos veces, la fila de la Fase 2 de un proyecto cerrado deja de estar en la columna Fase 3.
+ */
+export function conFase3(filas, filasFase3 = []) {
+  const cerrados = new Set((filasFase3 || []).map((f) => f.id))
+  const base = (filas || []).map((f) => (cerrados.has(f.id) && f.asignadas.includes('fase3') ? { ...f, asignadas: f.asignadas.filter((k) => k !== 'fase3') } : f))
+  return { base, fase3: filasFase3 || [] }
+}
+
+/** Las columnas del tablero con las filas de la Fase 3 puestas en su columna (respeta el filtro de mes). */
+export function columnasConFase3(filas, filasFase3, { mes = 'todos' } = {}) {
+  const { base, fase3 } = conFase3(filas, filasFase3)
+  const cols = columnasPorFase(base, { mes })
+  const extra = columnasPorFase(fase3, { mes })
+  cols.fase3 = [...cols.fase3, ...extra.fase3]
+  return cols
+}
+
+/** Los totales de plata con la Fase 3 de los proyectos cerrados sumada una sola vez. */
+export function totalesConFase3(filas, filasFase3, { mes = 'todos' } = {}) {
+  const { base, fase3 } = conFase3(filas, filasFase3)
+  return totalesOportunidad([...base, ...fase3], { mes })
+}
+
 /** Mes actual como "AAAA-MM", en hora local. */
 export const mesDe = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 

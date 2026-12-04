@@ -9,7 +9,7 @@ import {
   puedeVerFase2, puedeEditarFase2, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, idOfertaRonda, normalizarCuotas, ESTADOS_OPORTUNIDAD, usd,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasConFase3, moverDeFase, totalesConFase3, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
 } from '../lib/fase2Tablero.js'
 import { Reuniones, CSS_SEMILLAS } from './Semillas.jsx'
 import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, LineaDestino, DestinoFicha, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
@@ -783,7 +783,7 @@ function Ficha({ f: fila, f3, onCerrar, onReabrir, onBack, onOpenProject, onEsta
 
 function Tarjeta({ f, desde, puede, onAbrir, onEstado }) {
   return (
-    <article className="tb-card" draggable={puede}
+    <article className="tb-card" draggable={puede && f.ronda !== 'fase3'}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', JSON.stringify({ id: f.id, desde }))
         e.dataTransfer.effectAllowed = 'copyMove'
@@ -846,17 +846,20 @@ export default function TodosLosProyectos({ onOpenProject }) {
     })
   }, [data.projects, data.clients, items, plans, grupos])
 
-  // La ficha de la Fase 3: la misma fila del tablero pero armada con lo que se creó desde el cierre de la Fase 2.
-  const filaFase3 = useMemo(() => {
-    const e = sel ? filas.find((x) => x.id === sel) : null
-    if (!e || !e.cierre) return null
-    return tableroFase2({ proyectos: [e.project], clientes: data.clients || [], entradas: items, grupos, ronda: 'fase3', progresoDe: () => e.pct }).filas[0] || null
-  }, [sel, filas, data.clients, items, grupos])
+  // Los proyectos que cerraron su Fase 2 tienen una segunda fila, la de la Fase 3: va en su columna y en la ficha.
+  const filasFase3 = useMemo(() => {
+    const cerrados = filas.filter((f) => f.cierre)
+    if (!cerrados.length) return []
+    const pct = new Map(cerrados.map((f) => [f.id, f.pct]))
+    return tableroFase2({ proyectos: cerrados.map((f) => f.project), clientes: data.clients || [], entradas: items, grupos, ronda: 'fase3', progresoDe: (p) => pct.get(p.id) || 0 }).filas
+  }, [filas, data.clients, items, grupos])
+  const filaFase3 = sel ? filasFase3.find((x) => x.id === sel) || null : null
 
   const visibles = useMemo(() => filtrarTablero(filas, { q }), [filas, q])
-  const columnas = useMemo(() => columnasPorFase(visibles, { mes }), [visibles, mes])
-  const meses = useMemo(() => mesesDisponibles(filas), [filas])
-  const totales = useMemo(() => totalesOportunidad(visibles, { mes }), [visibles, mes])
+  const visibles3 = useMemo(() => filtrarTablero(filasFase3, { q }), [filasFase3, q])
+  const columnas = useMemo(() => columnasConFase3(visibles, visibles3, { mes }), [visibles, visibles3, mes])
+  const meses = useMemo(() => mesesDisponibles([...filas, ...filasFase3]), [filas, filasFase3])
+  const totales = useMemo(() => totalesConFase3(visibles, visibles3, { mes }), [visibles, visibles3, mes])
   const paraRepasar = useMemo(() => repartoComercial(filas).paraRepasar, [filas])
 
   if (!puedeVer) {
