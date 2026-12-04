@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Fase 3: reglas de las rondas — parte 1 de 3 (pedido de Nacho)
+- Base para que un proyecto **ganado cierre su Fase 2 y empiece la Fase 3** con su propia ficha. Este PR es sólo la lógica: la pantalla no cambia y todavía no hay botón (llega en la parte 2).
+- Cómo funciona: lo que ya existe es la Fase 2 y no se migra. Al cerrar se anota el día (`cerradaAt`) en el seguimiento de la Fase 2. Lo que se crea desde ese día es de la Fase 3: su seguimiento (`seguimiento-<proyecto>-fase3`) y su oferta (`oferta-<proyecto>-fase3`) tienen id propio, y las calls, ideas y semillas pasan a una ronda u otra según su fecha respecto del cierre. Las oportunidades y las fases posibles ya iban por fase.
+- En `src/lib/fase2.js`: `cierreFase2`, `rondaDeFecha`, `puedeCerrarFase2` (sólo si está en Ganado y abierta), `cerrarFase2`, `reabrirFase2` (deshace el cierre), `idSeguimiento` e `idOfertaRonda` con ronda, y `vistaFase2` / `reunionesYSemillas` aceptan `'fase2'` (por defecto, así nada cambia) o `'fase3'`.
+- Sin migración ni redeploy de datos. Ojo: `lib/fase2.js` lo comparte la función `fase2`, pero la lógica nueva no la usa, así que no hace falta redesplegarla.
+- Probado: `npm test` (303, 8 casos nuevos en `tests/fase3-rondas.test.js`) y `npm run build`; navegador en modo local (la ficha de YExamPrep sigue igual, sin errores).
+
 ## 2026-12-04 · Fase 2: se saca el total repetido de abajo de las cuotas (pedido de Nacho)
 - En Oportunidad, la línea "Total USD 8.000" debajo de las cuotas repetía la tarjeta grande de arriba. Se saca.
 - Los avisos que sí sirven se mantienen y salen sólo cuando hacen falta: "Falta el monto de la cuota N" y "Faltan / Sobran USD X sobre USD Y" al repartir un precio en cuotas.
