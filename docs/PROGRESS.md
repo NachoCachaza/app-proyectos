@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Fase 2: se saca el total repetido de abajo de las cuotas (pedido de Nacho)
+- En Oportunidad, la línea "Total USD 8.000" debajo de las cuotas repetía la tarjeta grande de arriba. Se saca.
+- Los avisos que sí sirven se mantienen y salen sólo cuando hacen falta: "Falta el monto de la cuota N" y "Faltan / Sobran USD X sobre USD Y" al repartir un precio en cuotas.
+- Sólo cambia lo que se ve; no se toca ningún dato.
+- Probado: `npm test` (295) y `npm run build`; navegador en modo local a 1440 (la línea ya no está y el total de la tarjeta sigue con la suma de las cuotas).
+
 ## 2026-12-04 · Fase 2: guía de ofertas para la IA — parte 5 de 5 (pedido de Nacho)
 - "Crear oferta con IA" ahora arma el borrador y las ideas para mejorarla con una **guía de ofertas** (`GUIA_OFERTA` en `src/lib/fase2.js`), inspirada en el marco de ofertas de Alex Hormozi pero resumida con palabras propias (no es el texto del libro, no hizo falta cargarlo).
 - Lo que le pide a la IA: pensar el valor como resultado grande, más certeza, más rápido y menos esfuerzo para el cliente; atar cada beneficio a un problema que el cliente dijo; resolver sus obstáculos y miedos para decir que sí; bajar el riesgo con una garantía o entregas por etapas; usar urgencia sólo si es real; y en las sugerencias señalar la palanca más floja de la oferta con algo concreto.
