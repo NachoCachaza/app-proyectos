@@ -1,12 +1,17 @@
 /*
  * Presentaciones guiadas (pedido de Nacho, 03/12): en vez de slides, un árbol. En el centro el objetivo del
- * cliente; de ahí salen las ramas ("para llegar ahí hay que…") y de cada rama los "cómo". Se presenta paso a
- * paso: la cámara viaja de rama en rama y al final muestra el mapa entero y la ecuación de valor (Hormozi):
- * mucho resultado, mucha certeza, poco tiempo y cero esfuerzo para el cliente, porque es done for you.
+ * cliente; de ahí salen las ramas ("para llegar ahí hay que…") y de cada rama sus cuadros, tan hondo como
+ * haga falta. Se edita como un Miro (src/presentaciones/Lienzo.jsx) y se presenta paso a paso: la cámara viaja
+ * de cuadro en cuadro, los cuadros con "reverso" se dan vuelta, y cierra con el mapa entero y la ecuación de
+ * valor (Hormozi): mucho resultado y certeza, poco tiempo y cero esfuerzo para el cliente (done for you).
  *
  * Vive en project_fase2 como una nota con tipo 'presentacion' (sin `text`, así no viaja a la IA ni se
- * mezcla con las notas comunes) y no hace falta tocar la base. Puro y sin React: lo usan la pantalla
+ * mezcla con las notas comunes): no hace falta tocar la base. Puro y sin React: lo usan la pantalla
  * Presentaciones y tests/presentaciones.test.js.
+ *
+ * El árbol es una lista plana `nodos` ({ id, padre, titulo, detalle, imagen, reverso, efecto, estilo, x, y });
+ * la raíz tiene id 'raiz' y es el objetivo. x/y es la esquina de arriba a la izquierda del cuadro, en px del
+ * lienzo. Las presentaciones de la primera versión (ramas[].comos[]) se pasan a nodos al leerlas.
  */
 
 import { idNuevo, mapaVisible, normalizarPropuesta, normalizarTrabajo } from './fase2.js'
@@ -16,47 +21,139 @@ export const RONDAS_PRESENTACION = [
   { key: 'fase3', label: 'Fase 3' },
   { key: 'otra', label: 'Otra' },
 ]
-export const MAX_RAMAS = 6
-export const MAX_COMOS = 5
+export const EFECTOS = [
+  { key: 'aparecer', label: 'Aparecer' },
+  { key: 'zoom', label: 'Zoom' },
+  { key: 'girar', label: 'Girar' },
+  { key: 'caer', label: 'Caer' },
+  { key: 'desenfoque', label: 'Desenfoque' },
+]
+export const ESTILOS = ['normal', 'destacado', 'suave']
+export const MAX_NODOS = 60
+export const MAX_NIVEL = 5
 export const ESFUERZO_DFY = 'Cero. Lo hacemos nosotros: done for you.'
+export const RAIZ = 'raiz'
 
 const clip = (s, n) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, n) : '')
 const largo = (s, n) => (typeof s === 'string' ? s.replace(/\r/g, '').trim().slice(0, n) : '')
 const iso = (v) => { const t = Date.parse(v || ''); return Number.isFinite(t) ? new Date(t).toISOString() : '' }
 const ID_OK = /^[A-Za-z0-9_-]{1,80}$/
 const idDe = (v) => (typeof v === 'string' && ID_OK.test(v) ? v : idNuevo())
+const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v)) : null)
 
-function normalizarComo(c) {
-  if (!c || typeof c !== 'object') return null
-  const titulo = clip(c.titulo, 90)
-  if (!titulo) return null
-  return { id: idDe(c.id), titulo, detalle: largo(c.detalle, 280) }
+/** Una imagen es la ruta en el bucket de logos (proyecto/archivo.webp), un https o, sin base, un data: chico. */
+export function imagenValida(v) {
+  if (typeof v !== 'string' || !v) return ''
+  if (/^[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9_.-]{1,120}$/.test(v)) return v
+  if (/^https:\/\/[^\s"'<>]{1,1500}$/.test(v)) return v
+  if (/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 700000) return v
+  return ''
 }
 
-function normalizarRama(r) {
-  if (!r || typeof r !== 'object') return null
-  const titulo = clip(r.titulo, 90)
-  if (!titulo) return null
-  const comos = (Array.isArray(r.comos) ? r.comos : []).map(normalizarComo).filter(Boolean).slice(0, MAX_COMOS)
-  const semanas = Math.round(Number(r.semanas))
+/** Una demo en vivo (la landing o el MVP que se ofrece): sólo http(s). */
+export function demoValida(v) {
+  if (typeof v !== 'string' || !v.trim()) return ''
+  try {
+    const u = new URL(v.trim())
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.href.length <= 1500 ? u.href : ''
+  } catch { return '' }
+}
+
+/* ───────────────────────── Tamaños: fijos, así la cámara y las líneas cuadran ───────────────────────── */
+
+export function nivelDe(nodos, id) {
+  const porId = new Map(nodos.map((n) => [n.id, n]))
+  let n = porId.get(id)
+  let k = 0
+  while (n && n.padre && k < 20) { n = porId.get(n.padre); k++ }
+  return k
+}
+
+export function tamano(nodo, nivel) {
+  const img = !!nodo.imagen
+  if (nivel === 0) return { w: 420, h: 212 + (img ? 170 : 0) }
+  if (nivel === 1) return { w: 300, h: 150 + (img ? 150 : 0) }
+  return { w: 250, h: 112 + (img ? 130 : 0) }
+}
+
+/* ───────────────────────── Normalizar ───────────────────────── */
+
+function normalizarNodo(n) {
+  if (!n || typeof n !== 'object') return null
+  const id = n.id === RAIZ ? RAIZ : idDe(n.id)
   return {
-    id: idDe(r.id), titulo, porQue: largo(r.porQue, 280), resultado: clip(r.resultado, 160),
-    semanas: Number.isFinite(semanas) && semanas > 0 && semanas < 100 ? semanas : 0, comos,
+    id,
+    padre: id === RAIZ ? null : (typeof n.padre === 'string' && (n.padre === RAIZ || ID_OK.test(n.padre)) ? n.padre : RAIZ),
+    titulo: clip(n.titulo, 120),
+    detalle: largo(n.detalle, 400),
+    imagen: imagenValida(n.imagen),
+    reverso: largo(n.reverso, 280),
+    demo: demoValida(n.demo),
+    efecto: EFECTOS.some((e) => e.key === n.efecto) ? n.efecto : 'aparecer',
+    estilo: ESTILOS.includes(n.estilo) ? n.estilo : 'normal',
+    x: num(n.x),
+    y: num(n.y),
   }
 }
 
-/** La presentación como se guarda y se muestra. Sin objetivo o sin proyecto no hay presentación (null). */
+/** Sólo quedan los nodos que cuelgan de la raíz (sin ciclos, sin huérfanos) y hasta MAX_NIVEL de hondo. */
+function podar(nodos) {
+  const hijos = new Map()
+  for (const n of nodos) if (n.padre) hijos.set(n.padre, [...(hijos.get(n.padre) || []), n])
+  const out = []
+  const visitar = (n, nivel) => {
+    if (out.length >= MAX_NODOS) return
+    out.push(n)
+    if (nivel >= MAX_NIVEL) return
+    for (const h of hijos.get(n.id) || []) visitar(h, nivel + 1)
+  }
+  const raiz = nodos.find((n) => n.id === RAIZ)
+  if (raiz) visitar(raiz, 0)
+  // Orden original del array (es el orden de las ramas al presentar).
+  const ok = new Set(out.map((n) => n.id))
+  return nodos.filter((n) => ok.has(n.id))
+}
+
+/** La primera versión guardaba ramas[].comos[]: se pasan a nodos con lugar automático. */
+function desdeRamas(p) {
+  let arbol = { nodos: [normalizarNodo({ id: RAIZ, titulo: p.objetivo, detalle: p.objetivoDetalle, x: null, y: null })] }
+  arbol.nodos[0] = { ...arbol.nodos[0], ...posRaiz() }
+  for (const r of Array.isArray(p.ramas) ? p.ramas : []) {
+    if (!r || !clip(r.titulo, 120)) continue
+    const extra = [r.resultado ? `→ ${clip(r.resultado, 160)}` : '', r.semanas ? `${r.semanas} semanas` : ''].filter(Boolean).join(' · ')
+    const rama = { id: idDe(r.id), titulo: r.titulo, detalle: [largo(r.porQue, 280), extra].filter(Boolean).join('\n') }
+    arbol = agregarHijo(arbol, RAIZ, rama)
+    for (const c of Array.isArray(r.comos) ? r.comos : []) {
+      if (c && clip(c.titulo, 120)) arbol = agregarHijo(arbol, rama.id, { id: idDe(c.id), titulo: c.titulo, detalle: c.detalle })
+    }
+  }
+  return arbol.nodos
+}
+
+const posRaiz = () => ({ x: -210, y: -106 })
+
+/** La presentación como se guarda y se muestra. Sin proyecto o sin objetivo no hay presentación (null). */
 export function normalizarPresentacion(p) {
-  if (!p || typeof p !== 'object') return null
-  const objetivo = clip(p.objetivo, 140)
-  if (!objetivo || !p.projectId) return null
+  if (!p || typeof p !== 'object' || !p.projectId) return null
+  let nodos = Array.isArray(p.nodos) && p.nodos.length
+    ? p.nodos.map(normalizarNodo).filter(Boolean)
+    : (clip(p.objetivo, 120) ? desdeRamas(p) : [])
+  // Un id repetido (o una segunda raíz) se queda con el primero.
+  const vistos = new Set()
+  nodos = nodos.filter((n) => (vistos.has(n.id) ? false : (vistos.add(n.id), true)))
+  nodos = podar(nodos).filter((n) => n.id === RAIZ || n.titulo || n.imagen)
+  nodos = podar(nodos)
+  const raiz = nodos.find((n) => n.id === RAIZ)
+  if (!raiz || !raiz.titulo) return null
+  if (raiz.x === null || raiz.y === null) Object.assign(raiz, posRaiz())
   const v = p.valor && typeof p.valor === 'object' ? p.valor : {}
   return {
     id: idDe(p.id), projectId: String(p.projectId), kind: 'nota', tipo: 'presentacion', text: '',
     titulo: clip(p.titulo, 90) || 'Presentación',
     ronda: RONDAS_PRESENTACION.some((r) => r.key === p.ronda) ? p.ronda : 'fase2',
-    objetivo, objetivoDetalle: largo(p.objetivoDetalle, 280), hoy: largo(p.hoy, 280),
-    ramas: (Array.isArray(p.ramas) ? p.ramas : []).map(normalizarRama).filter(Boolean).slice(0, MAX_RAMAS),
+    objetivo: raiz.titulo,
+    hoy: largo(p.hoy, 280),
+    nodos: ubicarFaltantes(nodos),
     valor: {
       resultado: clip(v.resultado, 160), certeza: clip(v.certeza, 160), tiempo: clip(v.tiempo, 120),
       esfuerzo: clip(v.esfuerzo, 160) || ESFUERZO_DFY,
@@ -74,116 +171,251 @@ export function presentaciones(items = []) {
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 }
 
-export const nuevaRama = (titulo = 'Nueva rama', extra = {}) => ({ id: idNuevo(), titulo, porQue: '', resultado: '', semanas: 0, comos: [], ...extra })
-export const nuevoComo = (titulo = 'Cómo lo hacemos', detalle = '') => ({ id: idNuevo(), titulo, detalle })
+/* ───────────────────────── Editar el árbol (puro: devuelve un árbol nuevo) ───────────────────────── */
+
+export const hijosDe = (nodos, id) => nodos.filter((n) => n.padre === id)
+const centro = (n, nodos) => { const t = tamano(n, nivelDe(nodos, n.id)); return { x: n.x + t.w / 2, y: n.y + t.h / 2 } }
+
+function choca(nodos, caja) {
+  return nodos.some((n) => {
+    if (n.x === null) return false
+    const t = tamano(n, nivelDe(nodos, n.id))
+    return caja.x < n.x + t.w + 24 && caja.x + caja.w + 24 > n.x && caja.y < n.y + t.h + 24 && caja.y + caja.h + 24 > n.y
+  })
+}
+
+/** Dónde poner un hijo nuevo: hacia afuera del centro, en el primer hueco libre alrededor de su padre. */
+export function lugarParaHijo(nodos, padreId, nodo = {}) {
+  const padre = nodos.find((n) => n.id === padreId)
+  if (!padre || padre.x === null) return { x: 0, y: 0 }
+  const nivel = nivelDe(nodos, padreId) + 1
+  const t = tamano(nodo, nivel)
+  const c = centro(padre, nodos)
+  const hermanos = hijosDe(nodos, padreId).filter((h) => h.x !== null).map((h) => {
+    const ch = centro(h, nodos)
+    return Math.atan2(ch.y - c.y, ch.x - c.x)
+  })
+  let base
+  if (padreId === RAIZ) base = -Math.PI / 2
+  else {
+    const abuelo = nodos.find((n) => n.id === padre.padre)
+    const ca = abuelo ? centro(abuelo, nodos) : { x: 0, y: 0 }
+    base = Math.atan2(c.y - ca.y, c.x - ca.x)
+  }
+  // Del objetivo salen como un mapa mental: derecha, izquierda y después las diagonales (no todas para arriba).
+  const P = Math.PI
+  const angulos = padreId === RAIZ
+    ? [0, P, -0.62, P + 0.62, 0.62, P - 0.62, -P / 2, P / 2]
+    : [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1].map((d) => base + d)
+  const lejos = padreId === RAIZ ? 470 : 360
+  const libre = (a) => hermanos.every((h) => Math.abs(Math.atan2(Math.sin(a - h), Math.cos(a - h))) > 0.32)
+  const a = angulos.find(libre) ?? angulos[hermanos.length % angulos.length]
+  for (let r = lejos; r < lejos + 900; r += 110) {
+    const cx = c.x + Math.cos(a) * r * 1.15
+    const cy = c.y + Math.sin(a) * r * 0.78
+    const caja = { x: Math.round(cx - t.w / 2), y: Math.round(cy - t.h / 2), w: t.w, h: t.h }
+    if (!choca(nodos, caja)) return { x: caja.x, y: caja.y }
+  }
+  const cx = c.x + Math.cos(a) * lejos * 1.15
+  const cy = c.y + Math.sin(a) * lejos * 0.78
+  return { x: Math.round(cx - t.w / 2), y: Math.round(cy - t.h / 2) }
+}
+
+function ubicarFaltantes(nodos) {
+  if (nodos.every((n) => n.x !== null && n.y !== null)) return nodos
+  let out = nodos.map((n) => (n.x !== null && n.y !== null ? n : { ...n, x: null, y: null }))
+  for (const n of out) {
+    if (n.x !== null) continue
+    const pos = lugarParaHijo(out, n.padre, n)
+    out = out.map((m) => (m.id === n.id ? { ...m, ...pos } : m))
+  }
+  return out
+}
+
+/** Suma un cuadro colgando de `padreId` (si no se pasa x/y, va al primer hueco). Respeta los topes. */
+export function agregarHijo(arbol, padreId, datos = {}) {
+  const nodos = arbol.nodos || []
+  if (nodos.length >= MAX_NODOS || !nodos.some((n) => n.id === padreId) || nivelDe(nodos, padreId) + 1 > MAX_NIVEL) return arbol
+  const base = normalizarNodo({ ...datos, id: datos.id || idNuevo(), padre: padreId })
+  const pos = datos.x != null && datos.y != null ? { x: Math.round(datos.x), y: Math.round(datos.y) } : lugarParaHijo(nodos, padreId, base)
+  return { ...arbol, nodos: [...nodos, { ...base, ...pos }] }
+}
+
+export function cambiarNodo(arbol, id, cambios) {
+  return { ...arbol, nodos: arbol.nodos.map((n) => (n.id === id ? { ...n, ...cambios, id: n.id, padre: n.padre } : n)) }
+}
+
+/** Borra el cuadro y todo lo que cuelga de él. La raíz no se borra. */
+export function borrarNodo(arbol, id) {
+  if (id === RAIZ) return arbol
+  const fuera = new Set([id])
+  let crecio = true
+  while (crecio) {
+    crecio = false
+    for (const n of arbol.nodos) if (n.padre && fuera.has(n.padre) && !fuera.has(n.id)) { fuera.add(n.id); crecio = true }
+  }
+  return { ...arbol, nodos: arbol.nodos.filter((n) => !fuera.has(n.id)) }
+}
+
+/** Cuelga un cuadro (con todo lo suyo) de otro padre. No deja colgarlo de sí mismo ni de un descendiente. */
+export function moverNodo(arbol, id, nuevoPadre) {
+  if (id === RAIZ || id === nuevoPadre) return arbol
+  let n = arbol.nodos.find((x) => x.id === nuevoPadre)
+  while (n) { if (n.id === id) return arbol; n = arbol.nodos.find((x) => x.id === n.padre) }
+  return { ...arbol, nodos: arbol.nodos.map((x) => (x.id === id ? { ...x, padre: nuevoPadre } : x)) }
+}
+
+/** Sube o baja un cuadro entre sus hermanos (el orden es el orden en que aparece al presentar). */
+export function reordenar(arbol, id, d) {
+  const n = arbol.nodos.find((x) => x.id === id)
+  if (!n || !n.padre) return arbol
+  const hermanos = arbol.nodos.filter((x) => x.padre === n.padre)
+  const i = hermanos.findIndex((x) => x.id === id)
+  const otro = hermanos[i + d]
+  if (!otro) return arbol
+  const a = arbol.nodos.indexOf(n)
+  const b = arbol.nodos.indexOf(otro)
+  const nodos = [...arbol.nodos]
+  ;[nodos[a], nodos[b]] = [nodos[b], nodos[a]]
+  return { ...arbol, nodos }
+}
+
+/* ───────────────────────── Sugerencias para armarlo ───────────────────────── */
 
 /**
- * El borrador con lo que ya sabemos del proyecto: el deseo de fondo y A/B de "Pensar la oferta", y lo que la
- * IA propuso vender (cada ítem es una rama; lo que incluye, sus "cómo"). Sin nada de eso, una plantilla.
+ * Lo que ya sabemos del cliente para colgar del árbol: el deseo de fondo (para el objetivo), lo que se habló
+ * en cada call (lo que pidió implementar y mejorar, con las que gustaron primero), las ideas, lo que la IA
+ * propuso vender (con lo que incluye) y las objeciones. Todo con `texto` y, si hay, `detalle` e `hijos`.
  */
-export function borradorPresentacion({ project, items = [], ronda = 'fase2', by = null, now = new Date() } = {}) {
-  const pid = project && project.id
-  const mias = (items || []).filter((e) => e && e.projectId === pid && !e.deletedAt)
+export function sugerenciasPresentacion({ items = [], projectId, reuniones = [], demos = [] } = {}) {
+  const mias = (items || []).filter((e) => e && e.projectId === projectId && !e.deletedAt)
   const prop = normalizarPropuesta(mias.find((e) => e.kind === 'propuesta'))
   const mapa = mapaVisible(prop, normalizarTrabajo(mias.find((e) => e.kind === 'tablero')))
-  const oferta = mias.find((e) => e.kind === 'nota' && e.tipo === 'oferta' && (e.ronda || 'fase2') === ronda)
-  const ramas = prop.queVender.filter((i) => !i.quitado).slice(0, MAX_RAMAS).map((i) => nuevaRama(clip(i.titulo, 90), {
-    porQue: i.porQue, resultado: clip(i.paraQue, 160), semanas: i.semanas || 0,
-    comos: i.incluye.slice(0, MAX_COMOS).map((s) => nuevoComo(clip(s, 90))),
+  const objetivos = [mapa.deseo.fondo.texto, mapa.situacion.B.texto].map((s) => clip(s, 120)).filter(Boolean)
+  const hoy = clip(mapa.situacion.A.texto, 280)
+  const calls = reuniones.map((r) => ({
+    id: r.callId, titulo: r.titulo || 'Call', at: r.at,
+    items: [...r.semillas].filter((s) => s.reaccion !== 'no_gusto')
+      .sort((a, b) => (b.reaccion === 'gusto') - (a.reaccion === 'gusto'))
+      .map((s) => ({ id: `s-${s.id}`, texto: clip(s.texto, 120), detalle: clip(s.cita, 280), gusto: s.reaccion === 'gusto', tipo: s.tipo })),
+  })).filter((c) => c.items.length)
+  const objeciones = mias.filter((e) => e.kind === 'call' && e.analisis).flatMap((c) => (c.analisis.objeciones || []))
+    .map((o, i) => ({ id: `o-${i}`, texto: clip(o.texto, 120), detalle: clip(o.cita, 280) })).filter((o) => o.texto)
+  const ideas = mias.filter((e) => e.kind === 'nota' && e.tipo === 'idea' && e.estado !== 'no' && e.text)
+    .map((e) => ({ id: `i-${e.id}`, texto: clip(e.text, 120), detalle: clip(e.dolor, 280) }))
+  const vender = prop.queVender.filter((i) => !i.quitado).map((i) => ({
+    id: `v-${i.id}`, texto: clip(i.titulo, 120), detalle: clip(i.porQue || i.paraQue, 280),
+    hijos: i.incluye.map((s, k) => ({ id: `v-${i.id}-${k}`, texto: clip(s, 120) })),
   }))
-  const semanas = ramas.reduce((n, r) => n + (r.semanas || 0), 0)
-  const objetivo = clip(mapa.deseo.fondo.texto || mapa.situacion.B.texto || (oferta && oferta.vision) || '', 140)
-  const ideal = clip(mapa.situacion.B.texto, 280)
+  const links = []
+  for (const d of demos || []) {
+    const url = demoValida(d && d.url)
+    if (url && !links.some((x) => x.url === url)) links.push({ id: `d-${links.length}`, texto: clip(d.titulo, 120) || new URL(url).hostname, url })
+  }
+  return { objetivos, hoy, calls, ideas, vender, objeciones, demos: links, siguientePaso: clip(prop.siguientePaso, 160) }
+}
+
+/* ───────────────────────── Borrador ───────────────────────── */
+
+/**
+ * Presentación nueva. `conRamas` = false (lo normal) arranca sólo con el objetivo, para armarla con las
+ * sugerencias; true cuelga de entrada lo que la IA propuso vender, con lo que incluye cada cosa.
+ */
+export function borradorPresentacion({ project, items = [], ronda = 'fase2', conRamas = false, by = null, now = new Date() } = {}) {
+  const pid = project && project.id
+  const sug = sugerenciasPresentacion({ items, projectId: pid })
+  const objetivo = sug.objetivos[0] || 'El objetivo del cliente, en una frase'
+  let arbol = { nodos: [{ ...normalizarNodo({ id: RAIZ, titulo: objetivo, detalle: sug.objetivos[1] && sug.objetivos[1] !== objetivo ? sug.objetivos[1] : '' }), ...posRaiz() }] }
+  if (conRamas) {
+    for (const v of sug.vender.slice(0, 6)) {
+      const id = idNuevo()
+      arbol = agregarHijo(arbol, RAIZ, { id, titulo: v.texto, detalle: v.detalle })
+      for (const h of v.hijos.slice(0, 5)) arbol = agregarHijo(arbol, id, { titulo: h.texto })
+    }
+  }
   const at = iso(now)
   const quien = (project && (project.client || project.name)) || 'Cliente'
   return normalizarPresentacion({
     id: idNuevo(), projectId: pid, ronda,
     titulo: `${quien} · ${(RONDAS_PRESENTACION.find((r) => r.key === ronda) || {}).label || ''}`,
-    objetivo: objetivo || 'El objetivo del cliente, en una frase',
-    objetivoDetalle: ideal && ideal !== objetivo ? ideal : '',
-    hoy: clip(mapa.situacion.A.texto, 280),
-    ramas: ramas.length ? ramas : [
-      nuevaRama('Primer pilar para llegar', { comos: [nuevoComo('Cómo lo hacemos'), nuevoComo('Qué construimos')] }),
-      nuevaRama('Segundo pilar', { comos: [nuevoComo('Cómo lo hacemos')] }),
-      nuevaRama('Tercer pilar', { comos: [nuevoComo('Cómo lo hacemos')] }),
-    ],
+    hoy: sug.hoy,
+    nodos: arbol.nodos,
     valor: {
-      resultado: objetivo,
+      resultado: objetivo === 'El objetivo del cliente, en una frase' ? '' : objetivo,
       certeza: 'Ya lo construimos juntos en la etapa anterior: mismo equipo, mismo sistema.',
-      tiempo: semanas ? `${semanas} semanas` : '',
+      tiempo: '',
       esfuerzo: ESFUERZO_DFY,
     },
-    cierre: clip(prop.siguientePaso, 160),
+    cierre: sug.siguientePaso,
     at, by, updatedAt: at,
   })
 }
 
-/* ───────────────────────── El árbol en el plano ───────────────────────── */
+/* ───────────────────────── Para presentar ───────────────────────── */
 
-export const TAM = { raiz: { w: 400, h: 200 }, rama: { w: 300, h: 136 }, como: { w: 250, h: 96 } }
-const R1 = 500
-const R2 = 920
-const APLASTAR = 0.74 // la pantalla es más ancha que alta: el círculo se aplasta un poco
-
-/**
- * Dónde va cada nodo: el objetivo en (0,0), las ramas alrededor y sus "cómo" en abanico detrás de cada una.
- * Devuelve nodos { id, tipo, x, y, w, h, padre, ... } con x/y en el centro del nodo.
- */
+/** Los cuadros con su tamaño y su centro, listos para dibujar. */
 export function layoutArbol(p) {
-  const nodos = [{ id: 'raiz', tipo: 'raiz', x: 0, y: 0, ...TAM.raiz, titulo: p.objetivo, detalle: p.objetivoDetalle }]
-  const n = p.ramas.length
-  const sector = n ? (Math.PI * 2) / n : 0
-  // Con dos ramas quedan a los costados; con una, a la derecha; con más, la primera arriba y siguen como el reloj.
-  const inicio = n === 2 ? Math.PI : n === 1 ? 0 : -Math.PI / 2
-  p.ramas.forEach((r, i) => {
-    const a = inicio + i * sector
-    nodos.push({ id: r.id, tipo: 'rama', x: Math.cos(a) * R1, y: Math.sin(a) * R1 * APLASTAR, ...TAM.rama, padre: 'raiz', indice: i, titulo: r.titulo, detalle: r.porQue, resultado: r.resultado, semanas: r.semanas })
-    const m = r.comos.length
-    const abanico = Math.min(0.36, (n > 1 ? sector * 0.84 : Math.PI * 0.8) / Math.max(m, 1))
-    r.comos.forEach((c, j) => {
-      const b = a + (j - (m - 1) / 2) * abanico
-      const rad = R2 + (m > 3 && j % 2 ? 140 : 0)
-      nodos.push({ id: c.id, tipo: 'como', x: Math.cos(b) * rad, y: Math.sin(b) * rad * APLASTAR, ...TAM.como, padre: r.id, indice: j, rama: i, titulo: c.titulo, detalle: c.detalle })
-    })
+  return p.nodos.map((n) => {
+    const nivel = nivelDe(p.nodos, n.id)
+    const t = tamano(n, nivel)
+    return { ...n, nivel, ...t, cx: n.x + t.w / 2, cy: n.y + t.h / 2 }
   })
-  return nodos
 }
 
 /**
- * El guion: qué se ve y a dónde mira la cámara en cada paso. Cada paso tiene `visibles` (los ids que ya
- * aparecieron), `foco` (los nodos a encuadrar; null = todo) y `marca` (el que se resalta).
+ * El guion. Cada paso tiene `visibles` (los ids que ya aparecieron), `foco` (los cuadros a encuadrar; null =
+ * todo), `marca` (el que se resalta), `girados` (los que ya se dieron vuelta) y `nodo` (de quién habla).
+ * De la raíz para afuera y en orden: un cuadro con hijos aparece solo y después sus hijos; los hermanos que
+ * son hojas (sin reverso ni demo) aparecen juntos; un cuadro con reverso suma un paso para darse vuelta y
+ * uno con demo, un paso que abre la demo en vivo en una ventana de navegador.
  */
 export function pasosPresentacion(p) {
-  const pasos = [{ tipo: 'portada', visibles: [], foco: ['raiz'], marca: null }]
-  const vistos = ['raiz']
-  if (p.hoy) pasos.push({ tipo: 'hoy', visibles: [], foco: ['raiz'], marca: null })
-  pasos.push({ tipo: 'objetivo', visibles: [...vistos], foco: ['raiz'], marca: 'raiz' })
-  for (const r of p.ramas) {
-    vistos.push(r.id)
-    pasos.push({ tipo: 'rama', visibles: [...vistos], foco: ['raiz', r.id], marca: r.id, rama: r.id })
-    if (r.comos.length) {
-      vistos.push(...r.comos.map((c) => c.id))
-      pasos.push({ tipo: 'comos', visibles: [...vistos], foco: [r.id, ...r.comos.map((c) => c.id)], marca: r.id, rama: r.id })
+  const nodos = p.nodos
+  const pasos = [{ tipo: 'portada', visibles: [], foco: [RAIZ], marca: null, girados: [] }]
+  const vistos = [RAIZ]
+  const girados = []
+  const empuje = (x) => pasos.push({ ...x, visibles: [...vistos], girados: [...girados] })
+  if (p.hoy) pasos.push({ tipo: 'hoy', visibles: [], foco: [RAIZ], marca: null, girados: [] })
+  empuje({ tipo: 'objetivo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
+  const raiz = nodos.find((n) => n.id === RAIZ)
+  if (raiz.reverso) { girados.push(RAIZ); empuje({ tipo: 'girar', foco: [RAIZ], marca: RAIZ, nodo: RAIZ }) }
+  if (raiz.demo) empuje({ tipo: 'demo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
+  const recorrer = (padre) => {
+    const hijos = hijosDe(nodos, padre.id)
+    if (!hijos.length) return
+    const juntos = hijos.length > 1 && padre.id !== RAIZ && hijos.every((h) => !hijosDe(nodos, h.id).length && !h.reverso && !h.demo)
+    if (juntos) {
+      vistos.push(...hijos.map((h) => h.id))
+      empuje({ tipo: 'grupo', foco: [padre.id, ...hijos.map((h) => h.id)], marca: padre.id, nodo: padre.id })
+      return
+    }
+    for (const h of hijos) {
+      vistos.push(h.id)
+      empuje({ tipo: 'nodo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
+      if (h.reverso) { girados.push(h.id); empuje({ tipo: 'girar', foco: [padre.id, h.id], marca: h.id, nodo: h.id }) }
+      if (h.demo) empuje({ tipo: 'demo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
+      recorrer(h)
     }
   }
-  pasos.push({ tipo: 'mapa', visibles: [...vistos], foco: null, marca: null })
-  pasos.push({ tipo: 'valor', visibles: [...vistos], foco: null, marca: null })
+  recorrer(raiz)
+  empuje({ tipo: 'mapa', foco: null, marca: null })
+  empuje({ tipo: 'valor', foco: null, marca: null })
   return pasos
 }
 
-/** Escala y desplazamiento para encuadrar unos nodos en una pantalla de `ancho` x `alto`. */
+/** Escala y desplazamiento para encuadrar unos cuadros (de layoutArbol) en una pantalla de `ancho` x `alto`. */
 export function camara(nodos, ids, ancho, alto, { margen = 90, max = 1.15 } = {}) {
   const sel = ids ? nodos.filter((n) => ids.includes(n.id)) : nodos
   if (!sel.length || !ancho || !alto) return { x: ancho / 2, y: alto / 2, s: 1 }
-  const x0 = Math.min(...sel.map((n) => n.x - n.w / 2))
-  const x1 = Math.max(...sel.map((n) => n.x + n.w / 2))
-  const y0 = Math.min(...sel.map((n) => n.y - n.h / 2))
-  const y1 = Math.max(...sel.map((n) => n.y + n.h / 2))
+  const x0 = Math.min(...sel.map((n) => n.x))
+  const x1 = Math.max(...sel.map((n) => n.x + n.w))
+  const y0 = Math.min(...sel.map((n) => n.y))
+  const y1 = Math.max(...sel.map((n) => n.y + n.h))
   const s = Math.max(0.05, Math.min(max, (ancho - margen * 2) / Math.max(x1 - x0, 1), (alto - margen * 2) / Math.max(y1 - y0, 1)))
   return { x: ancho / 2 - ((x0 + x1) / 2) * s, y: alto / 2 - ((y0 + y1) / 2) * s, s }
 }
 
-/** Curva suave de un nodo a otro, para el `d` de un <path>. */
+/** Curva suave entre dos puntos {x, y}, para el `d` de un <path>. */
 export function curva(a, b) {
   const mx = (a.x + b.x) / 2
   const my = (a.y + b.y) / 2
