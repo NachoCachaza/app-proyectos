@@ -600,10 +600,9 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
             <span className="tf-pago-d">{diaLindo(r.fecha) || (n === 1 && mes ? `Hoy cuenta en ${mesTxt(mes)}: elegí el día` : 'Elegí el día')}</span>
           </div>
         ))}
-        {n > 1 && (
-          <p className={`tf-cobro-tot${sinMonto >= 0 || falta !== 0 ? ' warn' : ''}`}>
-            <b>Total {enUsd(suma)}</b>
-            {sinMonto >= 0 ? ` · falta el monto de la cuota ${sinMonto + 1}` : falta > 0 ? ` · faltan ${enUsd(falta)} para llegar a ${enUsd(objetivo)}` : falta < 0 ? ` · sobran ${enUsd(-falta)} sobre ${enUsd(objetivo)}` : objetivo != null ? ' · coincide con el precio' : ''}
+        {n > 1 && (sinMonto >= 0 || falta !== 0) && (
+          <p className="tf-cobro-tot warn">
+            {sinMonto >= 0 ? `Falta el monto de la cuota ${sinMonto + 1}` : falta > 0 ? `Faltan ${enUsd(falta)} para llegar a ${enUsd(objetivo)}` : `Sobran ${enUsd(-falta)} sobre ${enUsd(objetivo)}`}
           </p>
         )}
       </div>
