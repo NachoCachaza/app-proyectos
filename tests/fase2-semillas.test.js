@@ -89,3 +89,12 @@ test('una semilla puede crearse ya llevada a la oferta', () => {
   const r = reunionesYSemillas([call('c1', '2026-12-03T12:00:00Z'), nuevaSemilla({ projectId: 'a', callId: 'c1', texto: 'Cobrar con tarjeta', origen: 'ia', reaccion: 'gusto', llevadaAt: AHORA.toISOString(), now: AHORA })], 'a')
   assert.equal(r.gustaron[0].llevadaAt, AHORA.toISOString())
 })
+
+import { SISTEMA_OFERTA_IA, GUIA_OFERTA } from '../src/lib/fase2.js'
+
+test('la guía de ofertas viaja en el pedido de la IA y no inventa urgencia ni resultados', () => {
+  assert.ok(SISTEMA_OFERTA_IA.includes(GUIA_OFERTA))
+  for (const k of ['certeza', 'esfuerzo', 'garantía', 'problema']) assert.ok(GUIA_OFERTA.toLowerCase().includes(k), k)
+  assert.match(GUIA_OFERTA, /Nunca la inventes/)
+  assert.ok(SISTEMA_OFERTA_IA.includes('No inventes datos, precios, plazos ni resultados'))
+})

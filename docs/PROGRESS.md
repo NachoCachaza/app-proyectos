@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Fase 2: guía de ofertas para la IA — parte 5 de 5 (pedido de Nacho)
+- "Crear oferta con IA" ahora arma el borrador y las ideas para mejorarla con una **guía de ofertas** (`GUIA_OFERTA` en `src/lib/fase2.js`), inspirada en el marco de ofertas de Alex Hormozi pero resumida con palabras propias (no es el texto del libro, no hizo falta cargarlo).
+- Lo que le pide a la IA: pensar el valor como resultado grande, más certeza, más rápido y menos esfuerzo para el cliente; atar cada beneficio a un problema que el cliente dijo; resolver sus obstáculos y miedos para decir que sí; bajar el riesgo con una garantía o entregas por etapas; usar urgencia sólo si es real; y en las sugerencias señalar la palanca más floja de la oferta con algo concreto.
+- Se mantienen las reglas de siempre: nada de inventar datos, precios, plazos ni resultados, y el borrador sólo llena lo que está vacío y no se guarda solo.
+- **Requiere redeployar la función `fase2`**: el prompt vive en `src/lib/fase2.js` y la función lo importa. Hasta redesplegarla, la IA sigue usando el prompt anterior. La pantalla no cambia.
+- Probado: `npm test` (295, un caso nuevo) y `npm run build`. No probé la respuesta de la IA (no hay conexión a la función en modo local): conviene crear una oferta de prueba en producción después del redeploy.
+
 ## 2026-12-03 · Fase 2: calls numeradas y semillas dentro del análisis — parte 4 de 5 (pedido de Nacho)
 - **Call analizada:** cada llamada lleva su número, de la más vieja a la más nueva (**Call 1**, **Call 2**…), con su fecha al lado.
 - Dentro del análisis de cada call, **Implementar** y **Mejorar** tienen **Gustó / No gustó** en cada punto. Lo que gustó se marca con un fondo verde y una barra al costado para que no se olvide al armar la propuesta; lo que no gustó se apaga. En lo que gustó está **Llevar a mi oferta** (con Deshacer). Abajo de cada call, **Sumar una semilla** a mano de esa call, que sale en su grupo "Sumadas a mano".
