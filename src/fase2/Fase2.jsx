@@ -306,13 +306,13 @@ function Plan({ plan, desactualizado, puede, puedeIA, armando, onArmar, onOportu
   )
 }
 
-export function Fase2Section({ project, compact = false, soloCalls = false }) {
+export function Fase2Section({ project, compact = false, soloCalls = false, ronda = 'fase2', soloLectura = false }) {
   const { data, myId, supabase, fase2Store, opportunityStore } = useApp()
   const id = useId()
   const me = (data.team || []).find((u) => u.id === myId)
   // Sólo personas autorizadas: un developer no la ve ni con acceso completo (la base lo exige igual).
   const puedeVer = !me || puedeVerFase2(me)
-  const puede = !!fase2Store && !esSoloLectura() && (!me || puedeEditarFase2(me))
+  const puede = !!fase2Store && !esSoloLectura() && !soloLectura && (!me || puedeEditarFase2(me))
   const puedeIA = puede && !!supabase
   const who = (uid) => (data.team || []).find((u) => u.id === uid)?.name || 'alguien del equipo'
 
@@ -327,8 +327,8 @@ export function Fase2Section({ project, compact = false, soloCalls = false }) {
   useEffect(() => { vivo.current = true; return () => { vivo.current = false } }, [])
   useEffect(() => { setLink(''); setPegar(false); setPegado(''); setNotando(false); setNota(''); setError('') }, [project.id])
 
-  const v = useMemo(() => vistaFase2(fase2Store?.items || [], project.id), [fase2Store?.items, project.id])
-  const sem = useSemillas({ items: fase2Store?.items || [], projectId: project.id, puede, store: fase2Store, myId })
+  const v = useMemo(() => vistaFase2(fase2Store?.items || [], project.id, ronda), [fase2Store?.items, project.id, ronda])
+  const sem = useSemillas({ items: fase2Store?.items || [], projectId: project.id, puede, store: fase2Store, myId, ronda })
   // Las calls se numeran de la más vieja a la más nueva: Call 1, Call 2…
   const numeroDe = useMemo(() => {
     const calls = v.entradas.filter((e) => e.kind === 'call').sort((a, b) => String(a.at || a.updatedAt || '').localeCompare(String(b.at || b.updatedAt || '')))

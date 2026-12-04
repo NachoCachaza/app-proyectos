@@ -23,7 +23,7 @@ import { projectStage, stageMeta, isDevelopmentDone } from './stages.js'
 import { upsellState } from './journey.js'
 import { daysBetween, normalizeLifecycle } from './lifecycle.js'
 import { planBoardSummary, planPendingCliente } from '../plan/planModel.js'
-import { vistaFase2, motivoPerdidaLabel, cuotasDe } from './fase2.js'
+import { vistaFase2, motivoPerdidaLabel, cuotasDe, cierreFase2 } from './fase2.js'
 
 export const GRUPOS = [
   { key: 'listo', label: 'Pueden recibir el upsell ya', colorVar: '--green' },
@@ -285,7 +285,7 @@ const masReciente = (...fechas) => fechas.filter(Boolean).sort().pop() || null
  *   entradas    → items del store project_fase2
  *   progresoDe  → (proyecto) => % de avance (la pantalla pasa projectProgress con su plan)
  */
-export function tableroFase2({ proyectos = [], clientes = [], entradas = [], progresoDe = () => 0, grupos = {}, ahora = new Date() } = {}) {
+export function tableroFase2({ proyectos = [], clientes = [], entradas = [], progresoDe = () => 0, grupos = {}, ahora = new Date(), ronda = 'fase2' } = {}) {
   const cliente = new Map((clientes || []).map((c) => [c.id, c]))
   const filas = []
   for (const p of proyectos || []) {
@@ -293,7 +293,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     const stage = projectStage(p)
     const grupo = grupoDeProyecto(stage)
     const pct = progresoDe(p)
-    const v = vistaFase2(entradas, p.id)
+    const v = vistaFase2(entradas, p.id, ronda)
     const calls = v.entradas.filter((e) => e.kind === 'call' && e.estado === 'lista')
     const nNotas = v.entradas.filter((e) => e.kind === 'nota').length
     const ultimaCall = calls[0] || null
@@ -308,7 +308,10 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     const dias = ultimoMov ? daysBetween(ultimoMov, ahora) : null
     const abierta = grupo === 'listo' && etapa !== 'cerrada' && etapa !== 'perdida'
     const c = cliente.get(p.clientId) || null
-    const comercial = estadoComercial({ etapa, stage, seguimiento: v.seguimiento })
+    // La Fase 3 arranca de cero: sin lo que haya marcado en su seguimiento, está en "Sin hablar".
+    const comercial = ronda === 'fase3'
+      ? { key: (v.seguimiento && v.seguimiento.estado) || 'sin_hablar', manual: true }
+      : estadoComercial({ etapa, stage, seguimiento: v.seguimiento })
     const seAbierto = comercialMeta(comercial.key).abierto
     const grupoWa = (grupos && grupos[p.id]) || null
     const contacto = ultimoContacto({ seguimiento: v.seguimiento, grupo: grupoWa, ultimaCall, ahora })
@@ -318,7 +321,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       if (v.proximo && vencido) atencion.push('vencido')
       if (contacto.dias == null || contacto.dias > DIAS_REPASO) atencion.push('sin_contacto')
     }
-    const asignadasK = FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key)
+    const asignadasK = ronda === 'fase3' ? ['fase3'] : FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key)
     // Un cliente perdido no tiene plata abierta: sus propuestas abiertas cuentan como perdidas (totalesOportunidad).
     const abiertaUsd = comercial.key === 'perdido' ? 0 : asignadasK.reduce((n, k) => {
       const o = v.oportunidades[k]
@@ -328,6 +331,8 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       .filter(([k]) => ofertas[k] && (ofertas[k].estado === 'si' || ofertas[k].estado === 'pronto')).map(([, n]) => n)
     const sugeridas = FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key)
     filas.push({
+      ronda,
+      cierre: cierreFase2(entradas, p.id),
       destino: destinoPosible({ seguimiento: v.seguimiento, sugeridas }),
       comercial: comercial.key,
       comercialManual: comercial.manual,
@@ -546,10 +551,10 @@ const unicos = (arr, max = 8) => {
  *   llamadas  → [{ id, titulo, at, url, tipo, fuente }] ya unificadas (Fathom + manuales + Fase 2)
  *   pct       → % de avance (projectProgress)
  */
-export function fichaProyecto({ project, plan = null, entradas = [], llamadas = [], pct = 0, ahora = new Date() } = {}) {
+export function fichaProyecto({ project, plan = null, entradas = [], llamadas = [], pct = 0, ahora = new Date(), ronda = 'fase2' } = {}) {
   const stage = projectStage(project)
   const grupo = grupoDeProyecto(stage)
-  const v = vistaFase2(entradas, project.id)
+  const v = vistaFase2(entradas, project.id, ronda)
   const analizadas = v.entradas.filter((e) => e.kind === 'call' && e.estado === 'lista' && e.analisis)
   const pedidos = pedidosDeCalls(analizadas)
   const ofertas = ofertasDe({ grupo, stage, pct, up: upsellState(project), pedidos, manual: v.posibles })

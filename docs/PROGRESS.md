@@ -1,5 +1,14 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Fase 3: pestañas y cierre de la Fase 2 en la ficha — parte 2 de 3 (pedido de Nacho)
+- Cuando la Fase 2 de un proyecto está en **Ganado** aparece, en "En qué está", el aviso **"Esta Fase 2 ya está ganada"** con el botón **Cerrar Fase 2 y empezar Fase 3** (pide confirmación y deja un Deshacer).
+- Al cerrar, arriba de la ficha, al lado de "Abrir el proyecto", aparecen dos pestañas: **Fase 2 (Ganada)** y **Fase 3**. La ficha abre en la Fase 3.
+- **Fase 2 cerrada:** queda guardada y de lectura (estado, historial de contactos, oferta, semillas, precio y cuotas, calls). Un aviso dice cuándo se cerró y tiene **Reabrir la Fase 2**, que deshace el cierre.
+- **Fase 3:** ficha limpia con lo mismo que la Fase 2: estado ("Sin hablar" al empezar) con su historial, Mi oferta, Oportunidad (precio y cuotas de la Fase 3), semillas y Call analizada con calls numeradas de nuevo. Las calls, el grupo de WhatsApp y el desarrollo son del cliente y se ven en las dos.
+- Cómo se separa: lo anterior al cierre es de la Fase 2 y lo creado desde ese día, de la Fase 3 (seguimiento y oferta con id propio). Una call con fecha anterior al cierre que se cargue después va a la pestaña de la Fase 2.
+- El tablero todavía no cambia (parte 3): sigue mostrando la Fase 2.
+- Sin migración ni redeploy. Probado: `npm test` (303) y `npm run build`; navegador en modo local a 1440 (marcar Ganado, cerrar, pestañas, Fase 2 en lectura, cargar algo en la Fase 3 sin tocar la Fase 2, reabrir y Deshacer). Sin ver a 375 ni con datos reales.
+
 ## 2026-12-04 · Fase 3: reglas de las rondas — parte 1 de 3 (pedido de Nacho)
 - Base para que un proyecto **ganado cierre su Fase 2 y empiece la Fase 3** con su propia ficha. Este PR es sólo la lógica: la pantalla no cambia y todavía no hay botón (llega en la parte 2).
 - Cómo funciona: lo que ya existe es la Fase 2 y no se migra. Al cerrar se anota el día (`cerradaAt`) en el seguimiento de la Fase 2. Lo que se crea desde ese día es de la Fase 3: su seguimiento (`seguimiento-<proyecto>-fase3`) y su oferta (`oferta-<proyecto>-fase3`) tienen id propio, y las calls, ideas y semillas pasan a una ronda u otra según su fecha respecto del cierre. Las oportunidades y las fases posibles ya iban por fase.
