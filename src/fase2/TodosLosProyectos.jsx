@@ -791,7 +791,7 @@ function Ficha({ f: fila, f3, onCerrar, onReabrir, onBack, onOpenProject, onEsta
   )
 }
 
-function Tarjeta({ f, desde, puede, onAbrir, onEstado }) {
+function Tarjeta({ f, desde, puede, onAbrir, onEstado, varios = false }) {
   return (
     <article className="tb-card" draggable={puede && f.ronda !== 'fase3'}
       onDragStart={(e) => {
@@ -803,7 +803,8 @@ function Tarjeta({ f, desde, puede, onAbrir, onEstado }) {
       <div className="cm-card-top">
         <button type="button" className="tb-open" style={{ flex: 1 }} onClick={() => onAbrir(f.id)} aria-label={`Ver la ficha de ${f.proyecto}`}>
           <ProyectoAvatar project={f.project} texto={f.cliente || f.proyecto} className="tf-ini" />
-          <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}</span></span>
+          {/* Si el cliente tiene más de un proyecto, el título es el proyecto: si no, parecen la misma tarjeta repetida. */}
+          <span className="tb-tx">{varios && f.cliente ? <><b>{f.proyecto}</b><span>{f.cliente}</span></> : <><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}</span></>}</span>
         </button>
         <Bandera f={f} />
       </div>
@@ -871,6 +872,11 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const columnas = useMemo(() => columnasConFase3(visibles, visibles3, { mes }), [visibles, visibles3, mes])
   const meses = useMemo(() => mesesDisponibles([...filas, ...filasFase3]), [filas, filasFase3])
   const totales = useMemo(() => totalesConFase3(visibles, visibles3, { mes }), [visibles, visibles3, mes])
+  const clientesConVarios = useMemo(() => {
+    const n = new Map()
+    for (const f of filas) if (f.cliente) n.set(f.cliente, (n.get(f.cliente) || 0) + 1)
+    return new Set([...n].filter(([, c]) => c > 1).map(([k]) => k))
+  }, [filas])
   const paraRepasar = useMemo(() => repartoComercial(filas).paraRepasar, [filas])
 
   if (!puedeVer) {
@@ -979,7 +985,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
         : hint && <p className="tb-hint">{hint}</p>}
       {lista.length === 0
         ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Todos los proyectos ya tienen una fase' : mes !== 'todos' ? 'Nada en este mes' : 'Ningún proyecto en esta fase'}</p>
-        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} onEstado={cambiarEstado} /></li>)}</ul>}
+        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} varios={clientesConVarios.has(f.cliente)} desde={clave} puede={puede} onAbrir={setSel} onEstado={cambiarEstado} /></li>)}</ul>}
     </section>
   )
 

@@ -131,13 +131,14 @@ test('la fila de la Fase 3 arranca en "Sin hablar", va sola en su fase y marca s
   assert.ok(f2.cierre)
 })
 
-test('con la Fase 2 cerrada el proyecto está en las dos columnas, cada una con lo suyo, sin repetir plata', () => {
+test('con la Fase 2 cerrada el proyecto queda sólo en la columna Fase 3, y la plata de cada fase se cuenta una vez', () => {
   const items = proyectoCerrado()
   const f2 = tablero(items, 'fase2')
   const f3 = tablero(items, 'fase3')
   assert.equal(f3.comercial, 'seguimiento')
   const cols = columnasConFase3([f2], [f3])
-  assert.deepEqual(cols.fase2.map((f) => f.ronda), ['fase2'])
+  assert.deepEqual(cols.fase2, [])
+  assert.deepEqual(cols.sinAsignar, [])
   assert.deepEqual(cols.fase3.map((f) => f.ronda), ['fase3'])
   const t = totalesConFase3([f2], [f3])
   assert.equal(t.porFase.fase2.ganada, 8000)
@@ -162,4 +163,12 @@ test('sin proyectos cerrados el tablero es el de siempre', () => {
   const cols = columnasConFase3([f2], [])
   assert.equal(cols.fase2.length, 1)
   assert.equal(cols.fase3.length, 0)
+})
+
+test('un proyecto ganado que también tiene la Fase 3 marcada no se repite en la columna Fase 2', () => {
+  const items = [nuevaPosible({ projectId: 'p', offer: 'fase2', now: D('2026-11-01') }), nuevaPosible({ projectId: 'p', offer: 'fase3', now: D('2026-11-02') }), nuevoSeguimiento({ projectId: 'p', estado: 'ganado' })]
+  const f2 = tablero(items, 'fase2')
+  const cols = columnasConFase3([f2], [])
+  assert.equal(cols.fase2.length, 0)
+  assert.equal(cols.fase3.length, 1)
 })
