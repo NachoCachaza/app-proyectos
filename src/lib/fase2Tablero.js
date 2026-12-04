@@ -465,6 +465,10 @@ export function columnasConFase3(filas, filasFase3, { mes = 'todos' } = {}) {
   const extra = columnasPorFase(fase3, { mes })
   cols.fase3 = [...cols.fase3, ...extra.fase3]
   cols.perdidos = [...cols.perdidos, ...extra.perdidos]
+  // Un proyecto ganado que ya está en la Fase 3 no se repite: queda sólo en la Fase 3 (la Fase 2 se ve en su ficha).
+  const enFase3 = new Set(cols.fase3.map((f) => f.id))
+  cols.fase2 = cols.fase2.filter((f) => !(enFase3.has(f.id) && (f.cierre || f.comercial === 'ganado')))
+  cols.sinAsignar = cols.sinAsignar.filter((f) => !enFase3.has(f.id))
   return cols
 }
 

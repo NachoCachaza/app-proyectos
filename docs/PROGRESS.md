@@ -1,5 +1,10 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Tablero: sin tarjetas repetidas (pedido de Nacho)
+- Un proyecto **ganado que ya está en la Fase 3** (cerró la Fase 2 o la tiene marcada) aparece sólo en la columna **Fase 3**; la Fase 2 sigue en su ficha y la plata ganada se sigue contando en los totales. Tampoco queda en Sin asignar.
+- Cuando un cliente tiene **más de un proyecto** (ej. HiddenWire Security Group: "HiddenWire Client Portal" y "HiddenWare App"), la tarjeta muestra el nombre del **proyecto** como título y el cliente abajo, para que no parezcan la misma tarjeta repetida.
+- Probado: `npm test` (310) y navegador local a 1440. Sin ver datos reales.
+
 ## 2026-12-04 · Tablero: Sin asignar y Perdido al costado, y tabla de perdidos (pedido de Nacho)
 - Las cuatro tablas (Fase 2, Fase 3, Plan de marketing y Mantenimiento mensual) van juntas a la izquierda; a la derecha una columna con **Perdido** (cantidad y plata que no se cerró) y **Sin asignar**.
 - Un cliente perdido sale de Sin asignar y de las fases (respeta el filtro de mes). Los totales de plata no cambian.
