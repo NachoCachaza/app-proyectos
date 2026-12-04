@@ -308,7 +308,7 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     }
     if (e.tipo === 'oferta') {
       const campos = { necesita: txt(e.necesita, 2000), vision: txt(e.vision, 2000), oferta: txt(e.oferta, 3000), beneficios: txt(e.beneficios, 2000) }
-      return Object.values(campos).some(Boolean) ? { ...base, text: '', tipo: 'oferta', ...campos } : null
+      return Object.values(campos).some(Boolean) ? { ...base, text: '', tipo: 'oferta', ...campos, ronda: e.ronda === 'fase3' ? 'fase3' : 'fase2' } : null
     }
     if (e.tipo === 'semilla') {
       const texto = clip(e.texto, 240)
@@ -330,6 +330,8 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
         motivoTexto: perdido ? clip(e.motivoTexto, 400) : '',
         destino: OFERTAS_POSIBLES.includes(e.destino) ? e.destino : '',
         destinoMotivo: clip(e.destinoMotivo, 160),
+        ronda: e.ronda === 'fase3' ? 'fase3' : 'fase2',
+        cerradaAt: e.ronda === 'fase3' ? '' : iso(e.cerradaAt) || '',
       }
     }
     if (e.tipo === 'proximo') {
@@ -522,10 +524,11 @@ export function nuevaOportunidad({ projectId, offer, monto = 0, mes = '', cuotas
 }
 
 /** La oferta que la persona va a presentar (la escribe ella): qué necesita, su visión, la oferta y los beneficios. Una por proyecto. */
-export function nuevaOferta({ projectId, campos = {}, by = null, now = new Date(), nuevoId = idNuevo } = {}) {
+export function nuevaOferta({ projectId, campos = {}, ronda = 'fase2', by = null, now = new Date(), nuevoId = idNuevo } = {}) {
   const at = iso(now)
-  const id = idOk(`oferta-${projectId}`) ? `oferta-${projectId}` : nuevoId()
+  const id = idOk(idOfertaRonda(projectId, ronda)) ? idOfertaRonda(projectId, ronda) : nuevoId()
   return {
+    ronda: ronda === 'fase3' ? 'fase3' : 'fase2',
     id, projectId, kind: 'nota', tipo: 'oferta', text: '', necesita: txt(campos.necesita, 2000), vision: txt(campos.vision, 2000),
     oferta: txt(campos.oferta, 3000), beneficios: txt(campos.beneficios, 2000), at, by: idLoose(by), updatedAt: at, deletedAt: null,
   }
@@ -559,13 +562,23 @@ export function sumarALaOferta(actual, texto) {
   return nuevo.length > MAX_OFERTA_NOTA ? base : nuevo
 }
 
-export const idSeguimiento = (projectId) => `seguimiento-${projectId}`
+/*
+ * Rondas (pedido de Nacho): un proyecto ganado cierra su Fase 2 y empieza la Fase 3 con su propia ficha. Lo que ya
+ * existe es la Fase 2 y no se migra. El cierre se anota en el seguimiento de la Fase 2 (`cerradaAt`); lo que se crea
+ * desde ese momento es de la Fase 3: su seguimiento y su oferta tienen id propio (`ronda: 'fase3'`) y las calls, ideas
+ * y semillas pasan a una ronda u otra según su fecha respecto del cierre. Las oportunidades y las fases posibles ya
+ * se guardan por fase, así que la Fase 3 usa las suyas sin cambios.
+ */
+export const RONDAS = ['fase2', 'fase3']
+export const idSeguimiento = (projectId, ronda = 'fase2') => (ronda === 'fase3' ? `seguimiento-${projectId}-fase3` : `seguimiento-${projectId}`)
+export const idOfertaRonda = (projectId, ronda = 'fase2') => (ronda === 'fase3' ? `oferta-${projectId}-fase3` : `oferta-${projectId}`)
 
 /** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
-export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', historial = [], motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', by = null, now = new Date() } = {}) {
+export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', historial = [], motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', ronda = 'fase2', cerradaAt = '', by = null, now = new Date() } = {}) {
   const at = iso(now)
   return {
-    id: idSeguimiento(projectId), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt, historial: normalizarHistorial(historial),
+    ronda: ronda === 'fase3' ? 'fase3' : 'fase2', cerradaAt: ronda === 'fase3' ? '' : iso(cerradaAt) || '',
+    id: idSeguimiento(projectId, ronda), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt, historial: normalizarHistorial(historial),
     motivo, motivoTexto: clip(motivoTexto, 400), destino, destinoMotivo: clip(destinoMotivo, 160), at, by: idLoose(by), updatedAt: at, deletedAt: null,
   }
 }
@@ -640,8 +653,53 @@ export const entradasParaPlan = (entradas) => (entradas || [])
 
 const masNueva = (a, b) => String(b.at || b.updatedAt || '').localeCompare(String(a.at || a.updatedAt || ''))
 
-export function vistaFase2(items, projectId) {
-  const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
+/** El día en que se cerró la Fase 2 del proyecto ('' si sigue abierta). */
+export function cierreFase2(items, projectId) {
+  const s = (items || []).map(normalizarEntradaStore)
+    .find((e) => e.projectId === projectId && !e.deletedAt && e.kind === 'nota' && e.tipo === 'seguimiento' && e.ronda !== 'fase3' && e.cerradaAt)
+  return s ? s.cerradaAt : ''
+}
+
+/** A qué ronda pertenece algo con fecha (call, nota, idea, semilla): lo anterior al cierre es de la Fase 2. */
+export function rondaDeFecha(at, cerradaAt) {
+  if (!cerradaAt) return 'fase2'
+  const t = Date.parse(at || '')
+  const c = Date.parse(cerradaAt)
+  return Number.isFinite(t) && Number.isFinite(c) && t >= c ? 'fase3' : 'fase2'
+}
+
+/**
+ * Lo que se ve de una ronda. Sin cierre, todo es de la Fase 2 y la Fase 3 está vacía. Con cierre, la Fase 2 conserva
+ * lo anterior a ese día y la Fase 3 lo que se creó desde entonces. Las notas que tienen su propia ronda (seguimiento,
+ * oferta) se separan por ella; las fases posibles y las oportunidades ya van por fase y no se filtran.
+ */
+function deLaRonda(mias, ronda, cerradaAt) {
+  const porFecha = (e) => rondaDeFecha(e.at, cerradaAt) === ronda
+  return mias.filter((e) => {
+    if (e.kind === 'plan') return ronda === 'fase2'
+    if (e.kind === 'nota' && (e.tipo === 'seguimiento' || e.tipo === 'oferta')) return (e.ronda === 'fase3' ? 'fase3' : 'fase2') === ronda
+    if (e.kind === 'nota' && (e.tipo === 'posible' || e.tipo === 'oportunidad' || e.tipo === 'proximo')) return true
+    return porFecha(e)
+  })
+}
+
+/** ¿Se puede cerrar la Fase 2? Sólo si ya está ganada y todavía no se cerró. */
+export const puedeCerrarFase2 = (seguimiento) => !!seguimiento && seguimiento.ronda !== 'fase3' && seguimiento.estado === 'ganado' && !seguimiento.cerradaAt
+
+/** El seguimiento de la Fase 2 con el cierre anotado: la Fase 2 queda guardada y empieza la Fase 3. */
+export function cerrarFase2(seguimiento, { projectId, by = null, now = new Date() } = {}) {
+  const base = seguimiento && seguimiento.id ? seguimiento : nuevoSeguimiento({ projectId, estado: 'ganado', by, now })
+  return { ...base, ronda: 'fase2', cerradaAt: iso(now), updatedAt: iso(now), by: idLoose(by) }
+}
+
+/** Deshace el cierre: vuelve a ser todo de la Fase 2. */
+export function reabrirFase2(seguimiento, { by = null, now = new Date() } = {}) {
+  return { ...seguimiento, cerradaAt: '', updatedAt: iso(now), by: idLoose(by) }
+}
+
+export function vistaFase2(items, projectId, ronda = 'fase2') {
+  const todas = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
+  const mias = deLaRonda(todas, ronda, cierreFase2(items, projectId))
   const plan = mias.find((e) => e.kind === 'plan') || null
   const entradas = mias.filter((e) => (esNotaComun(e) && e.text) || e.kind === 'call').sort(masNueva)
   const ideas = mias.filter((e) => e.kind === 'nota' && e.tipo === 'idea' && e.text).sort(masNueva)
@@ -668,8 +726,9 @@ export function vistaFase2(items, projectId) {
  * la IA (lo que hay que implementar y mejorar) más las que se sumaron a mano a esa reunión, con la reacción del cliente.
  * `otras` son las semillas sueltas (a mano, sin reunión) o de una reunión que ya no está.
  */
-export function reunionesYSemillas(items, projectId) {
-  const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
+export function reunionesYSemillas(items, projectId, ronda = 'fase2') {
+  const delProyecto = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
+  const mias = deLaRonda(delProyecto, ronda, cierreFase2(items, projectId))
   const guardadas = new Map(mias.filter((e) => e.kind === 'nota' && e.tipo === 'semilla').map((e) => [e.id, e]))
   const usadas = new Set()
   const fila = (id, texto, cita, origen, tipo, g) => ({ id, texto, cita, origen, tipo, reaccion: g ? g.reaccion : '', llevadaAt: g ? g.llevadaAt : '' })
