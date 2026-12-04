@@ -12,7 +12,7 @@ import {
   tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasConFase3, moverDeFase, totalesConFase3, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
 } from '../lib/fase2Tablero.js'
 import { Reuniones, CSS_SEMILLAS } from './Semillas.jsx'
-import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, LineaDestino, DestinoFicha, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
+import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, LineaDestino, DestinoFicha, Bandera, DialogoPerdido, TablaPerdidos, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
 import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 
@@ -162,15 +162,25 @@ const CSS = `
 .tb-add:hover:not(:disabled){filter:brightness(1.07)}
 .tb-add:active:not(:disabled){transform:scale(.97)}
 .tb-add:disabled{opacity:.5;cursor:default}
-.tb-board{display:grid;grid-template-columns:repeat(4,minmax(224px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
+.tb-main{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:14px;align-items:start}
+.tb-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.tb-side .tb-list{max-height:64vh;overflow:auto;padding-right:2px}
+.tb-perdido{display:flex;flex-direction:column;gap:3px;width:100%;padding:12px 14px;border-radius:18px;border:0;cursor:pointer;text-align:left;color:var(--text);font:inherit;
+  background:color-mix(in srgb,var(--red) 7%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--red) 30%,var(--border))}
+.tb-perdido:hover{box-shadow:inset 0 0 0 1px var(--red)}
+.tb-perdido header{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700}
+.tb-perdido header i{width:8px;height:8px;border-radius:50%;background:var(--red)}
+.tb-perdido header span{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.tb-perdido b{font-size:20px;letter-spacing:-.02em}
+.tb-perdido small{font-size:11.5px;color:var(--text-dim)}
+@media (max-width:1000px){.tb-main{grid-template-columns:minmax(0,1fr)}.tb-side .tb-list{max-height:none}}
+.tb-board{display:grid;grid-template-columns:repeat(4,minmax(196px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
 .tb-col{--c:var(--text-dim);display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border-radius:18px;background:color-mix(in srgb,var(--c) 5%,var(--card));
   box-shadow:inset 0 0 0 1px var(--border)}
 .tb-col>header{display:flex;align-items:center;gap:8px;min-width:0}
 .tb-col>header i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
 .tb-col>header h2{margin:0;font-size:12.5px;font-weight:700;letter-spacing:-.005em;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-col>header span{margin-left:auto;display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;font-size:11px;color:var(--text);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
-.tb-wide{margin:0 0 14px}
-.tb-wide .tb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(218px,1fr));align-items:start}
 .tb-hint{margin:-4px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-faint)}
 .tb-list{display:flex;flex-direction:column;gap:9px;margin:0;padding:0;list-style:none}
 .tb-empty{margin:0;padding:14px 8px;border-radius:12px;border:1px dashed var(--border);text-align:center;font-size:12px;color:var(--text-faint)}
@@ -822,6 +832,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const [sobre, setSobre] = useState(null)
   const [mes, setMes] = useState('todos')
   const [perdiendo, setPerdiendo] = useState(null)
+  const [verPerdidos, setVerPerdidos] = useState(false)
   useEffect(() => {
     if (!aviso) return undefined
     const t = setTimeout(() => setAviso(null), 7000)
@@ -897,11 +908,11 @@ export default function TodosLosProyectos({ onOpenProject }) {
   const avisar = (texto, deshacer) => setAviso({ texto, deshacer: deshacer ? () => { deshacer(); setAviso(null) } : null })
   const nombre = (f) => f.cliente || f.proyecto
 
-  const aplicarEstado = (f, estado, motivo = '', motivoTexto = '') => {
+  const aplicarEstado = (f, estado, motivo = '', motivoTexto = '', mejora = '') => {
     if (!puede) return
     const s = f.seguimiento
-    const antes = { estado: (s && s.estado) || '', motivo: (s && s.motivo) || '', motivoTexto: (s && s.motivoTexto) || '' }
-    guardarSeg(f.id, { estado, motivo, motivoTexto }, f.ronda)
+    const antes = { estado: (s && s.estado) || '', motivo: (s && s.motivo) || '', motivoTexto: (s && s.motivoTexto) || '', mejora: (s && s.mejora) || '' }
+    guardarSeg(f.id, { estado, motivo, motivoTexto, mejora }, f.ronda)
     avisar(`${nombre(f)}: ${comercialMeta(estado).label.toLowerCase()}`, () => guardarSeg(f.id, antes, f.ronda))
   }
   // Perder un cliente pide el motivo antes de guardar: es lo que después se repasa para entender en qué fallamos.
@@ -910,7 +921,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
     if (estado === 'perdido') { setPerdiendo(f); return }
     aplicarEstado(f, estado)
   }
-  const confirmarPerdido = (f, motivo, texto) => { setPerdiendo(null); aplicarEstado(f, 'perdido', motivo, texto) }
+  const confirmarPerdido = (f, motivo, texto, mejora) => { setPerdiendo(null); aplicarEstado(f, 'perdido', motivo, texto, mejora) }
   const cambiarContacto = (f, { contactoAt, hablado, historial }) => {
     if (!puede) return
     const s = f.seguimiento
@@ -957,7 +968,7 @@ export default function TodosLosProyectos({ onOpenProject }) {
   }
 
   const columna = (clave, tit, color, hint, lista) => (
-    <section key={clave} className={`tb-col${clave === 'sinAsignar' ? ' tb-wide' : ''}${sobre === clave ? ' over' : ''}`} style={{ '--c': `var(${color})` }} aria-label={tit}
+    <section key={clave} className={`tb-col${sobre === clave ? ' over' : ''}`} style={{ '--c': `var(${color})` }} aria-label={tit}
       onDragOver={(e) => { if (!puede) return; e.preventDefault(); e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move' }}
       onDragEnter={() => { if (puede) setSobre(clave) }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobre(null) }}
@@ -974,6 +985,8 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
   const extras = (
     <>
+      <TablaPerdidos abierta={verPerdidos && !perdiendo} filas={columnas.perdidos} puede={puede} onClose={() => setVerPerdidos(false)}
+        onEditar={setPerdiendo} onAbrir={(id) => { setVerPerdidos(false); setSel(id) }} />
       <DialogoPerdido f={perdiendo} onClose={() => setPerdiendo(null)} onConfirmar={confirmarPerdido} />
       {aviso && <div className="tb-aviso" role="status"><span>{aviso.texto}</span>{aviso.deshacer && <button type="button" onClick={aviso.deshacer}>Deshacer</button>}</div>}
     </>
@@ -1045,10 +1058,18 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
       {filas.length > 0 && vista === 'tablero' && (
         <>
-          {/* Con todos los proyectos adentro, los que nadie ubicó son la mayoría: van a lo ancho y no en una columna interminable. */}
-          {columna('sinAsignar', 'Sin asignar', '--text-dim', 'Todavía sin fase: arrastralos a una de las columnas de abajo', columnas.sinAsignar)}
-          <div className="tb-board">
-            {FASES.map((x) => columna(x.key, x.label, x.colorVar, x.hint, columnas[x.key]))}
+          <div className="tb-main">
+            <div className="tb-board">
+              {FASES.map((x) => columna(x.key, x.label, x.colorVar, x.hint, columnas[x.key]))}
+            </div>
+            <aside className="tb-side" aria-label="Sin asignar y perdidos">
+              <button type="button" className="tb-perdido" onClick={() => setVerPerdidos(true)} aria-label={`Perdidos: ${columnas.perdidos.length}. Ver por qué se perdieron`}>
+                <header><i aria-hidden="true" />Perdido<span>{columnas.perdidos.length}</span></header>
+                <b>{usd(totales.perdida)}</b>
+                <small>Tocá para ver por qué se perdieron y qué mejorar</small>
+              </button>
+              {columna('sinAsignar', 'Sin asignar', '--text-dim', 'Todavía sin fase: arrastralos a una de las columnas', columnas.sinAsignar)}
+            </aside>
           </div>
           <p className="tf-note">
             Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen). El punto de color marca a los

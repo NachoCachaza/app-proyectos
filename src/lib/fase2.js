@@ -328,6 +328,7 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
         hablado: clip(e.hablado, 300), contactoAt: dia(e.contactoAt), historial: normalizarHistorial(e.historial),
         motivo: perdido && MOTIVOS_PERDIDA.some((m) => m.key === e.motivo) ? e.motivo : '',
         motivoTexto: perdido ? clip(e.motivoTexto, 400) : '',
+        mejora: perdido ? clip(e.mejora, 400) : '',
         destino: OFERTAS_POSIBLES.includes(e.destino) ? e.destino : '',
         destinoMotivo: clip(e.destinoMotivo, 160),
         ronda: e.ronda === 'fase3' ? 'fase3' : 'fase2',
@@ -574,12 +575,12 @@ export const idSeguimiento = (projectId, ronda = 'fase2') => (ronda === 'fase3' 
 export const idOfertaRonda = (projectId, ronda = 'fase2') => (ronda === 'fase3' ? `oferta-${projectId}-fase3` : `oferta-${projectId}`)
 
 /** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
-export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', historial = [], motivo = '', motivoTexto = '', destino = '', destinoMotivo = '', ronda = 'fase2', cerradaAt = '', by = null, now = new Date() } = {}) {
+export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', historial = [], motivo = '', motivoTexto = '', mejora = '', destino = '', destinoMotivo = '', ronda = 'fase2', cerradaAt = '', by = null, now = new Date() } = {}) {
   const at = iso(now)
   return {
     ronda: ronda === 'fase3' ? 'fase3' : 'fase2', cerradaAt: ronda === 'fase3' ? '' : iso(cerradaAt) || '',
     id: idSeguimiento(projectId, ronda), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt, historial: normalizarHistorial(historial),
-    motivo, motivoTexto: clip(motivoTexto, 400), destino, destinoMotivo: clip(destinoMotivo, 160), at, by: idLoose(by), updatedAt: at, deletedAt: null,
+    motivo, motivoTexto: clip(motivoTexto, 400), mejora: clip(mejora, 400), destino, destinoMotivo: clip(destinoMotivo, 160), at, by: idLoose(by), updatedAt: at, deletedAt: null,
   }
 }
 

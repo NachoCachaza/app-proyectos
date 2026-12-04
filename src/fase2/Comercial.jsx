@@ -116,6 +116,18 @@ export const CSS_COMERCIAL = `
 .cm-perdio b{font-weight:650}
 .cm-dlg textarea{width:100%;min-height:76px;resize:vertical}
 .cm-dlg p{margin:0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.tb-dlg.cm-perdidos{width:min(980px,100%);max-height:86vh}
+.cm-perdidos h2 small{margin-left:6px;font-size:12px;font-weight:650;color:var(--text-dim)}
+.cm-perdidos>p{margin:0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.cm-pt-wrap{overflow:auto;border-radius:12px;box-shadow:inset 0 0 0 1px var(--border)}
+.cm-pt{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45}
+.cm-pt th{position:sticky;top:0;text-align:left;padding:9px 12px;font-size:11px;font-weight:650;letter-spacing:.02em;color:var(--text-dim);background:var(--bg-elevated);white-space:nowrap}
+.cm-pt td{padding:10px 12px;vertical-align:top;border-top:1px solid var(--border)}
+.cm-pt td span{display:block;margin-top:2px;color:var(--text-dim)}
+.cm-pt td em{color:var(--text-faint);font-style:normal}
+.cm-pt-d{white-space:nowrap;color:var(--text-dim)}
+.cm-pt-n{display:flex;flex-direction:column;gap:1px;padding:0;border:0;background:none;cursor:pointer;text-align:left;color:var(--text);font:inherit}
+.cm-pt-n:hover b{text-decoration:underline}
 
 .cm-chat{display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;margin:0;padding:2px 4px 2px 0;list-style:none;scrollbar-width:thin}
 .cm-msg{display:flex;flex-direction:column;gap:2px;max-width:min(560px,88%);padding:8px 12px;border-radius:14px 14px 14px 4px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
@@ -259,10 +271,11 @@ export function Bandera({ f }) {
 export function DialogoPerdido({ f, onClose, onConfirmar }) {
   const [motivo, setMotivo] = useState('')
   const [texto, setTexto] = useState('')
+  const [mejora, setMejora] = useState('')
   const ref = useRef(null)
   useEffect(() => {
     if (!f) return undefined
-    setMotivo(f.perdida?.motivo || ''); setTexto(f.perdida?.texto || '')
+    setMotivo(f.perdida?.motivo || ''); setTexto(f.perdida?.texto || ''); setMejora(f.perdida?.mejora || '')
     const t = setTimeout(() => ref.current?.querySelector('button')?.focus(), 40)
     const k = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k)
@@ -272,9 +285,9 @@ export function DialogoPerdido({ f, onClose, onConfirmar }) {
   return (
     <div className="tb-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <form className="tb-dlg cm-dlg" role="dialog" aria-modal="true" aria-label="Por qué se perdió" ref={ref}
-        onSubmit={(e) => { e.preventDefault(); if (motivo) onConfirmar(f, motivo, texto.trim()) }}>
+        onSubmit={(e) => { e.preventDefault(); if (motivo) onConfirmar(f, motivo, texto.trim(), mejora.trim()) }}>
         <h2>¿Por qué se perdió {f.cliente || f.proyecto}?</h2>
-        <p>Queda a la vista en la tarjeta, para entender en qué fallamos.</p>
+        <p>Queda en la tabla de perdidos, para entender en qué fallamos.</p>
         <div className="cm-seg" role="group" aria-label="Motivo">
           {MOTIVOS_PERDIDA.map((m) => (
             <button key={m.key} type="button" aria-pressed={motivo === m.key} style={{ '--c': 'var(--red)' }} onClick={() => setMotivo(m.key)}>{m.label}</button>
@@ -284,11 +297,54 @@ export function DialogoPerdido({ f, onClose, onConfirmar }) {
           <label className="tf-lbl" htmlFor="cm-motivo">Qué pasó (opcional)</label>
           <textarea id="cm-motivo" className="input" value={texto} maxLength={400} onChange={(e) => setTexto(e.target.value)} placeholder="Con tus palabras, en una o dos líneas." />
         </div>
+        <div>
+          <label className="tf-lbl" htmlFor="cm-mejora">Qué se podría haber mejorado (opcional)</label>
+          <textarea id="cm-mejora" className="input" value={mejora} maxLength={400} onChange={(e) => setMejora(e.target.value)} placeholder="Algo que haríamos distinto la próxima vez." />
+        </div>
         <div className="tf-form"><div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="tf-ghost" onClick={onClose}>Cancelar</button>
           <button type="submit" className="tf-save" disabled={!motivo}>Marcar como perdido</button>
         </div></div>
       </form>
+    </div>
+  )
+}
+
+/** La tabla de los clientes perdidos: por qué se perdieron y qué se podría haber mejorado. */
+export function TablaPerdidos({ filas, abierta, onClose, onEditar, onAbrir, puede }) {
+  useEffect(() => {
+    if (!abierta) return undefined
+    const k = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [abierta]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!abierta) return null
+  const lista = [...filas].sort((a, b) => String((b.perdida && b.perdida.at) || '').localeCompare(String((a.perdida && a.perdida.at) || '')))
+  return (
+    <div className="tb-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="tb-dlg cm-perdidos" role="dialog" aria-modal="true" aria-label="Proyectos perdidos">
+        <h2>Perdidos <small>{lista.length}</small></h2>
+        <p>Por qué no se cerraron y qué haríamos distinto. Tocá "Editar" para completar o cambiar lo que anotaste.</p>
+        {lista.length === 0 ? <p className="tb-empty">Todavía no se perdió ningún proyecto.</p> : (
+          <div className="cm-pt-wrap">
+            <table className="cm-pt">
+              <thead><tr><th>Proyecto</th><th>Cuándo</th><th>Por qué se perdió</th><th>Qué se podría haber mejorado</th><th /></tr></thead>
+              <tbody>
+                {lista.map((f) => (
+                  <tr key={`${f.id}-${f.ronda || 'fase2'}`}>
+                    <td><button type="button" className="cm-pt-n" onClick={() => onAbrir(f.id)}><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}{f.ronda === 'fase3' ? ' · Fase 3' : ''}</span></button></td>
+                    <td className="cm-pt-d">{f.perdida && f.perdida.at ? fmtDay(f.perdida.at) : '—'}</td>
+                    <td><b>{(f.perdida && f.perdida.label) || 'Sin motivo'}</b>{f.perdida && f.perdida.texto ? <span>{f.perdida.texto}</span> : null}</td>
+                    <td>{f.perdida && f.perdida.mejora ? f.perdida.mejora : <em>Sin completar</em>}</td>
+                    <td>{puede && <button type="button" className="tf-ghost" onClick={() => onEditar(f)}>Editar</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="tf-form"><div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" className="tf-ghost" onClick={onClose}>Cerrar</button></div></div>
+      </div>
     </div>
   )
 }

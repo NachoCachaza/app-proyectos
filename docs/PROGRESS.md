@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-04 · Tablero: Sin asignar y Perdido al costado, y tabla de perdidos (pedido de Nacho)
+- Las cuatro tablas (Fase 2, Fase 3, Plan de marketing y Mantenimiento mensual) van juntas a la izquierda; a la derecha una columna con **Perdido** (cantidad y plata que no se cerró) y **Sin asignar**.
+- Un cliente perdido sale de Sin asignar y de las fases (respeta el filtro de mes). Los totales de plata no cambian.
+- Al tocar **Perdido** se abre una tabla: proyecto, cuándo, por qué se perdió (motivo y nota) y **qué se podría haber mejorado**. Cada fila tiene "Editar" y el nombre abre la ficha.
+- Campo nuevo `mejora` en el seguimiento (sólo se guarda si el estado es Perdido; se pide también en el diálogo "¿Por qué se perdió?") y entra al CSV. Sin migración ni redeploy.
+- Probado: `npm test` (309, 2 casos nuevos), `npm run build` y navegador en modo local a 1440 (marcar perdido → sale de Sin asignar → aparece en la tabla con su mejora). Sin ver a 375 ni con datos reales.
+
 ## 2026-12-04 · Fase 3: el tablero muestra la Fase 3 de los proyectos cerrados — parte 3 de 3 (pedido de Nacho)
 - Un proyecto que cerró su Fase 2 aparece **en las dos columnas**: en **Fase 2** como ganado (con su plata) y en **Fase 3** con su propio estado ("Sin hablar" al empezar) y su propio contacto. Abrir cualquiera de las dos tarjetas lleva a la ficha, que abre en la pestaña Fase 3.
 - La tarjeta de la Fase 3 de un proyecto cerrado no se arrastra (su lugar es la Fase 3). Se puede cambiar su estado desde la propia tarjeta: se guarda en el seguimiento de la Fase 3.

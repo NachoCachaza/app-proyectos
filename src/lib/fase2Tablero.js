@@ -343,7 +343,7 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       abiertaUsd,
       paraVender: comercial.key === 'perdido' || comercial.key === 'pausa' ? [] : paraVender,
       perdida: comercial.key === 'perdido'
-        ? { motivo: (v.seguimiento && v.seguimiento.motivo) || '', label: motivoPerdidaLabel(v.seguimiento && v.seguimiento.motivo) || (stage === 'cancelado' && !comercial.manual ? 'Proyecto cancelado' : ''), texto: (v.seguimiento && v.seguimiento.motivoTexto) || '' }
+        ? { motivo: (v.seguimiento && v.seguimiento.motivo) || '', label: motivoPerdidaLabel(v.seguimiento && v.seguimiento.motivo) || (stage === 'cancelado' && !comercial.manual ? 'Proyecto cancelado' : ''), texto: (v.seguimiento && v.seguimiento.motivoTexto) || '', mejora: (v.seguimiento && v.seguimiento.mejora) || '', at: (v.seguimiento && v.seguimiento.updatedAt) || '' }
         : null,
       seguimiento: v.seguimiento,
       id: p.id,
@@ -424,16 +424,24 @@ export function repartoComercial(filas) {
  * eligió a mano (puede estar en varias) y en "Sin asignar" si todavía no se le eligió ninguna.
  */
 export function columnasPorFase(filas, { mes = 'todos' } = {}) {
-  const cols = { sinAsignar: [] }
+  const cols = { sinAsignar: [], perdidos: [] }
   for (const x of FASES) cols[x.key] = []
+  const mesesDe = (f, k) => {
+    const o = f.oportunidades[k]
+    return o && o.cuotas && o.cuotas.length ? o.cuotas.map((c) => c.mes || 'sin') : [(o && o.mes) || 'sin']
+  }
   for (const f of filas || []) {
+    // Un cliente perdido sale de "Sin asignar" y de las fases: va a la tabla de perdidos, con el mismo filtro de mes.
+    if (f.comercial === 'perdido') {
+      const entra = f.asignadas.length ? mes === 'todos' || f.asignadas.some((k) => mesesDe(f, k).includes(mes)) : mes === 'todos' || mes === 'sin'
+      if (entra) cols.perdidos.push(f)
+      continue
+    }
     // "Sin asignar" no tiene precio ni mes: sólo se ve sin filtro de mes (o en "sin mes").
     if (!f.asignadas.length && (mes === 'todos' || mes === 'sin')) cols.sinAsignar.push(f)
     for (const k of f.asignadas) {
-      const o = f.oportunidades[k]
       // Con cuotas el proyecto aparece en cada mes en que se cobra algo.
-      const meses = o && o.cuotas && o.cuotas.length ? o.cuotas.map((c) => c.mes || 'sin') : [(o && o.mes) || 'sin']
-      if (mes === 'todos' || meses.includes(mes)) cols[k].push(f)
+      if (mes === 'todos' || mesesDe(f, k).includes(mes)) cols[k].push(f)
     }
   }
   return cols
@@ -456,6 +464,7 @@ export function columnasConFase3(filas, filasFase3, { mes = 'todos' } = {}) {
   const cols = columnasPorFase(base, { mes })
   const extra = columnasPorFase(fase3, { mes })
   cols.fase3 = [...cols.fase3, ...extra.fase3]
+  cols.perdidos = [...cols.perdidos, ...extra.perdidos]
   return cols
 }
 
@@ -552,7 +561,7 @@ export function tableroACsv(filas) {
     f.queSigue, f.proximo ? f.proximo.texto : '', f.proximo ? f.proximo.fecha : '', f.proximo ? f.proximo.quien : '',
     f.diasSinMovimiento == null ? '' : f.diasSinMovimiento,
     comercialMeta(f.comercial).label, fechaCorta(f.contacto.at), f.contacto.texto,
-    f.perdida ? [f.perdida.label, f.perdida.texto].filter(Boolean).join(': ') : '',
+    f.perdida ? [[f.perdida.label, f.perdida.texto].filter(Boolean).join(': '), f.perdida.mejora ? `Mejorar: ${f.perdida.mejora}` : ''].filter(Boolean).join(' · ') : '',
   ])
   return `﻿${[COLUMNAS_CSV, ...filasCsv].map((r) => r.map(celda).join(',')).join('\r\n')}\r\n`
 }
