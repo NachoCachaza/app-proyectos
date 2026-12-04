@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nuevoSeguimiento, nuevoProximo, nuevaPosible, nuevaOportunidad, normalizarEntrada, vistaFase2, esNotaComun, entradasParaPlan } from '../src/lib/fase2.js'
-import { tableroFase2, totalesOportunidad, repasoDelDia, repartoComercial, estadoComercial, destinoPosible, ultimoContacto, tableroACsv, COLUMNAS_CSV, DIAS_REPASO } from '../src/lib/fase2Tablero.js'
+import { tableroFase2, columnasPorFase, totalesOportunidad, repasoDelDia, repartoComercial, estadoComercial, destinoPosible, ultimoContacto, tableroACsv, COLUMNAS_CSV, DIAS_REPASO } from '../src/lib/fase2Tablero.js'
 
 const AHORA = new Date('2026-12-03T12:00:00')
 const proy = (id, stage, extra = {}) => ({ id, name: `P-${id}`, clientId: 'c1', stage, ...extra })
@@ -77,7 +77,7 @@ test('se marca para repasar el abierto con el paso vencido o sin contacto hace m
 test('perdido guarda el motivo y deja de contar como algo para vender', () => {
   const { filas } = armar([proy('a', 'free')], [seg('a', { estado: 'perdido', motivo: 'precio', motivoTexto: 'Pedía la mitad' })])
   assert.equal(filas[0].comercial, 'perdido')
-  assert.deepEqual(filas[0].perdida, { motivo: 'precio', label: 'Le pareció caro', texto: 'Pedía la mitad' })
+  assert.deepEqual(filas[0].perdida, { motivo: 'precio', label: 'Le pareció caro', texto: 'Pedía la mitad', mejora: '', at: AHORA.toISOString() })
   assert.deepEqual(filas[0].paraVender, [])
   assert.deepEqual(filas[0].atencion, [])
   const csv = tableroACsv(filas)
@@ -140,4 +140,22 @@ test('en el tablero cada fila trae su posible destino y un proyecto sin elegir s
   assert.equal(a.destino.manual, true)
   assert.equal(b.destino.key, '')
   assert.deepEqual(a.asignadas, [])
+})
+
+test('qué se podría haber mejorado: sólo se guarda si está perdido y aparece en el CSV', () => {
+  assert.equal(normalizarEntrada(seg('a', { estado: 'perdido', motivo: 'precio', mejora: 'Mandar la propuesta antes' })).mejora, 'Mandar la propuesta antes')
+  assert.equal(normalizarEntrada(seg('a', { estado: 'seguimiento', mejora: 'x' })).mejora, '')
+  const { filas } = armar([proy('a', 'free')], [seg('a', { estado: 'perdido', motivo: 'precio', mejora: 'Mandar la propuesta antes' })])
+  assert.equal(filas[0].perdida.mejora, 'Mandar la propuesta antes')
+  assert.match(tableroACsv(filas), /Mejorar: Mandar la propuesta antes/)
+})
+
+test('los perdidos salen de Sin asignar y de las fases y van a su propia lista', () => {
+  const ofertas = [nuevaPosible({ projectId: 'b', offer: 'fase2', valor: 'si', now: AHORA })]
+  const { filas } = armar([proy('a', 'free'), proy('b', 'free'), proy('c', 'free')], [seg('a', { estado: 'perdido', motivo: 'precio' }), seg('b', { estado: 'perdido', motivo: 'momento' }), ...ofertas])
+  const cols = columnasPorFase(filas)
+  assert.deepEqual(cols.perdidos.map((f) => f.id).sort(), ['a', 'b'])
+  assert.deepEqual(cols.sinAsignar.map((f) => f.id), ['c'])
+  assert.equal(cols.fase2.length, 0)
+  assert.equal(columnasPorFase(filas, { mes: '2027-05' }).perdidos.length, 0)
 })
