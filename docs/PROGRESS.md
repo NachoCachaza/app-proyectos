@@ -1,5 +1,12 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: calls numeradas y semillas dentro del análisis — parte 4 de 5 (pedido de Nacho)
+- **Call analizada:** cada llamada lleva su número, de la más vieja a la más nueva (**Call 1**, **Call 2**…), con su fecha al lado.
+- Dentro del análisis de cada call, **Implementar** y **Mejorar** tienen **Gustó / No gustó** en cada punto. Lo que gustó se marca con un fondo verde y una barra al costado para que no se olvide al armar la propuesta; lo que no gustó se apaga. En lo que gustó está **Llevar a mi oferta** (con Deshacer). Abajo de cada call, **Sumar una semilla** a mano de esa call, que sale en su grupo "Sumadas a mano".
+- **En qué está** se simplifica: la sección "Reuniones y semillas" con una lista por reunión desaparece y queda **Lo que se ofrece**: el resumen (Entra en / Se ofrece / No se ofrece), las semillas e ideas sueltas (sin call) en dos listas plegadas y un campo para sumar algo que le gustó al cliente.
+- Las reacciones son las mismas de antes (misma nota `semilla`): lo que ya estaba marcado se ve igual en los dos lugares. La lógica pasa a un hook compartido, `useSemillas`, en `src/fase2/Semillas.jsx`. Sin migración ni redeploy.
+- Probado: `npm test` (294) y `npm run build`; navegador en modo local a 1440 con dos calls (numeración, marcar Gustó, sumar a mano, llevar a la oferta y verla en Mi oferta). Sin ver a 375 ni con calls reales.
+
 ## 2026-12-03 · Fase 2: Mi oferta con los campos en el orden de la venta — parte 3 de 5 (pedido de Nacho)
 - Los cuatro campos de **Mi oferta** pasan a este orden y con estos nombres: **Visión del cliente** (qué quiere lograr con una Fase 2), **Su problema** (qué necesita y cuál es su problema o sus problemas), **La oferta que pensé** y **Beneficios de la oferta** (uno por línea, en base a su problema). Antes la visión iba segunda.
 - "Copiar oferta" sigue el mismo orden ("Su visión:", "Su problema:", "Lo que le ofrezco:", "Beneficios:").

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useApp } from '../ui.jsx'
+import { AccionesSemilla, AvisoOferta, useSemillas, CSS_SEMILLAS } from './Semillas.jsx'
 import { I2 } from '../ui/icons2.jsx'
 import { fmtDay } from '../lib/stores.js'
 import { esSoloLectura } from '../lib/soloLectura.js'
@@ -121,7 +122,7 @@ function Filas({ filas }) {
   return (
     <ul className="f2-rows">
       {filas.map((f, i) => (
-        <li key={i} className="f2-row">
+        <li key={i} className={`f2-row${f.clase ? ` ${f.clase}` : ''}`}>
           <div className="tx">
             <p className="t">{f.texto}</p>
             {f.sub && <p className="s">{f.sub}</p>}
@@ -145,20 +146,36 @@ function Grupo({ titulo, tono, cantidad, children }) {
 
 const YaEsOportunidad = () => <span className="f2-ya"><I2.check width={12} height={12} /> Ya es oportunidad</span>
 
-function Items({ titulo, tono, items, onOportunidad, puede, lista, entrada }) {
+function Items({ titulo, tono, items, onOportunidad, puede, lista, entrada, sem }) {
   if (!items || !items.length) return null
-  const filas = items.map((it, i) => ({
-    texto: it.texto,
-    cita: it.cita,
-    accion: onOportunidad && (it.oportunidadId
+  const filas = items.map((it, i) => {
+    const s = sem ? sem.semillas.porTexto.get(it.texto) : null
+    const oportunidad = onOportunidad && (it.oportunidadId
       ? <YaEsOportunidad />
-      : puede && <button type="button" className="f2-again" onClick={() => onOportunidad(entrada, lista, i)}>Pasar a oportunidad</button>),
-  }))
+      : puede && <button type="button" className="f2-again" onClick={() => onOportunidad(entrada, lista, i)}>Pasar a oportunidad</button>)
+    return {
+      texto: it.texto,
+      cita: it.cita,
+      clase: s && s.reaccion === 'gusto' ? 'liked' : s && s.reaccion === 'no_gusto' ? 'noliked' : '',
+      accion: s || oportunidad
+        ? (
+          <div className="f2-sm">
+            {s && <AccionesSemilla clase="sm-in" s={s} puede={puede} onReaccion={(x, rx) => sem.reaccionar(x, rx, entrada.id)} onLlevar={sem.llevar} />}
+            {oportunidad}
+          </div>
+        )
+        : null,
+    }
+  })
   return <Grupo titulo={titulo} tono={tono} cantidad={items.length}><Filas filas={filas} /></Grupo>
 }
 
-function Llamada({ e, ahora, puede, puedeIA, onReintentar, onBorrar, onOportunidad }) {
+function Llamada({ e, numero, ahora, puede, puedeIA, onReintentar, onBorrar, onOportunidad, sem }) {
   const [verTexto, setVerTexto] = useState(false)
+  const [nueva, setNueva] = useState('')
+  const mias = sem && e.estado === 'lista' ? sem.deCall(e.id) : null
+  const semCall = mias ? { semillas: mias, reaccionar: sem.reaccionar, llevar: sem.llevar } : null
+  const sumarMano = async () => { if (await sem.sumar(nueva, e.id)) setNueva('') }
   const a = e.analisis
   const trabada = llamadaTrabada(e, ahora)
   const enCurso = (e.estado === 'bajando' || e.estado === 'analizando') && !trabada
@@ -167,7 +184,7 @@ function Llamada({ e, ahora, puede, puedeIA, onReintentar, onBorrar, onOportunid
     <article className="f2-call" aria-busy={enCurso}>
       <div className="f2-meta">
         <span className={`f2-tag${e.estado === 'error' ? ' err' : e.estado === 'lista' ? ' ok' : ''}`}>
-          {e.estado === 'lista' ? 'Call analizada' : e.estado === 'error' ? 'No se pudo' : 'Call en proceso'}
+          {`Call ${numero}`}{e.estado === 'lista' ? '' : e.estado === 'error' ? ' · no se pudo' : ' · en proceso'}
         </span>
         {e.at && <span>{fmtDay(e.at)}</span>}
         {e.origen === 'texto' && <span>texto pegado</span>}
@@ -190,8 +207,17 @@ function Llamada({ e, ahora, puede, puedeIA, onReintentar, onBorrar, onOportunid
       {a && (
         <>
           {a.resumen && <div className="f2-sum"><p className="f2-k">Resumen</p><p>{a.resumen}</p></div>}
-          <Items titulo="Implementar" tono="--accent" items={a.implementar} lista="implementar" entrada={e} puede={puede} onOportunidad={onOportunidad} />
-          <Items titulo="Mejorar" tono="--violet" items={a.mejorar} lista="mejorar" entrada={e} puede={puede} onOportunidad={onOportunidad} />
+          <Items titulo="Implementar" tono="--accent" items={a.implementar} lista="implementar" entrada={e} puede={puede} onOportunidad={onOportunidad} sem={semCall} />
+          <Items titulo="Mejorar" tono="--violet" items={a.mejorar} lista="mejorar" entrada={e} puede={puede} onOportunidad={onOportunidad} sem={semCall} />
+          {mias && mias.aMano.length > 0 && (
+            <Grupo titulo="Sumadas a mano" tono="--green" cantidad={mias.aMano.length}>
+              <Filas filas={mias.aMano.map((x) => ({
+                texto: x.texto,
+                clase: x.reaccion === 'gusto' ? 'liked' : x.reaccion === 'no_gusto' ? 'noliked' : '',
+                accion: <div className="f2-sm"><AccionesSemilla clase="sm-in" s={x} puede={puede} onReaccion={(y, rx) => sem.reaccionar(y, rx, e.id)} onLlevar={sem.llevar} /></div>,
+              }))} />
+            </Grupo>
+          )}
           <Items titulo="Cargar" tono="--green" items={a.cargar} lista="cargar" entrada={e} puede={puede} />
           {hayMas && (
             <div className="f2-mas">
@@ -209,6 +235,13 @@ function Llamada({ e, ahora, puede, puedeIA, onReintentar, onBorrar, onOportunid
             </div>
           )}
         </>
+      )}
+      {mias && puede && (
+        <div className="f2-sm-add">
+          <input className="input" value={nueva} maxLength={240} placeholder="Sumar una semilla de esta call que la IA no vio" aria-label={`Sumar una semilla a la call ${numero}`}
+            onChange={(ev) => setNueva(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Enter') sumarMano() }} />
+          <button type="button" className="f2-again" onClick={sumarMano} disabled={!nueva.trim()}>Sumar semilla</button>
+        </div>
       )}
       {e.texto && (
         <div>
@@ -295,6 +328,12 @@ export function Fase2Section({ project, compact = false, soloCalls = false }) {
   useEffect(() => { setLink(''); setPegar(false); setPegado(''); setNotando(false); setNota(''); setError('') }, [project.id])
 
   const v = useMemo(() => vistaFase2(fase2Store?.items || [], project.id), [fase2Store?.items, project.id])
+  const sem = useSemillas({ items: fase2Store?.items || [], projectId: project.id, puede, store: fase2Store, myId })
+  // Las calls se numeran de la más vieja a la más nueva: Call 1, Call 2…
+  const numeroDe = useMemo(() => {
+    const calls = v.entradas.filter((e) => e.kind === 'call').sort((a, b) => String(a.at || a.updatedAt || '').localeCompare(String(b.at || b.updatedAt || '')))
+    return new Map(calls.map((c, i) => [c.id, i + 1]))
+  }, [v.entradas])
 
   // Las calls en curso se resuelven en el servidor, en segundo plano: mientras haya alguna se mira su fila
   // cada pocos segundos (por si el realtime no llega) y anda el reloj que detecta las que se trabaron.
@@ -387,7 +426,7 @@ export function Fase2Section({ project, compact = false, soloCalls = false }) {
   const hay = v.entradas.length > 0 || !!v.plan
   return (
     <section className={`f2-sec${compact ? ' compact' : ''}`} aria-labelledby={`${id}-t`} aria-busy={armando}>
-      <style>{CSS}</style>
+      <style>{CSS}{CSS_SEMILLAS}</style>
       {!compact
         ? (
           <div className="pd-h">
@@ -459,10 +498,11 @@ export function Fase2Section({ project, compact = false, soloCalls = false }) {
       )}
       {armando && <p className="f2-think" role="status"><i aria-hidden="true" />Leyendo las calls, las notas y el proyecto. Tarda alrededor de medio minuto.</p>}
 
+      <AvisoOferta aviso={sem.aviso} onDeshacer={sem.deshacer} />
       {v.entradas.length > 0 && (
         <div className="f2-feed">
           {v.entradas.filter((e) => !soloCalls || e.kind === 'call').map((e) => (e.kind === 'call'
-            ? <Llamada key={e.id} e={e} ahora={ahora} puede={puede} puedeIA={puedeIA} onReintentar={reintentar} onBorrar={borrar} onOportunidad={aOportunidad} />
+            ? <Llamada key={e.id} e={e} numero={numeroDe.get(e.id)} sem={sem} ahora={ahora} puede={puede} puedeIA={puedeIA} onReintentar={reintentar} onBorrar={borrar} onOportunidad={aOportunidad} />
             : (
               <article key={e.id} className="f2-nota">
                 <p><small>Nota del {fmtDay(e.at)}{e.by ? ` · ${who(e.by)}` : ''}</small>{e.text}</p>
