@@ -172,6 +172,90 @@ function useAparecer(ref, activo) {
   }, [ref, activo])
 }
 
+/*
+ * Portada "póster" (pedido de Nacho, 07/12, para iRowing): foto a pantalla completa, una fila de datos chicos
+ * arriba, una palabra chica sobre un título enorme y abajo una barra con flechas y el número de cada sección.
+ * La parte de abajo de la foto ondula como agua y se va diluyendo en la página a medida que se baja.
+ * Los datos de arriba son los items de la sección (si no hay, salen solos: fecha, marca y "Bajá").
+ */
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+function Poster({ s, set, setI, p, marca, ir, boton }) {
+  const ed = useEd()
+  const ref = useRef(null)
+  const fil = useRef(null)
+  const url = useImagen(s.imagen)
+  const fid = `pc-agua-${s.id}`
+  // Cuánto se bajó (0 arriba, 1 cuando la portada ya pasó): diluye el agua y aleja el título.
+  useEffect(() => {
+    const el = ref.current
+    const sc = el && el.closest('.pc-nav-in')
+    if (!sc) return undefined
+    let raf = 0
+    const medir = () => {
+      raf = 0
+      const k = Math.max(0, Math.min(1, sc.scrollTop / Math.max(1, el.offsetHeight * 0.85)))
+      el.style.setProperty('--dil', k.toFixed(3))
+      fil.current?.setAttribute('scale', String(Math.round(10 + k * 46)))
+    }
+    const alMover = () => { if (!raf) raf = requestAnimationFrame(medir) }
+    // La portada ocupa justo lo que se ve del marco (debajo de la barra de la landing), como un póster.
+    const alto = () => {
+      const nav = sc.querySelector('.pc-l-nav')
+      el.style.setProperty('--alto', `${Math.max(480, sc.clientHeight - (nav ? nav.offsetHeight : 0))}px`)
+      medir()
+    }
+    alto()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(alto) : null
+    ro?.observe(sc)
+    sc.addEventListener('scroll', alMover, { passive: true })
+    return () => { sc.removeEventListener('scroll', alMover); ro?.disconnect(); if (raf) cancelAnimationFrame(raf) }
+  }, [])
+  const hoy = new Date()
+  const meta = s.items.length ? null : [`${MESES[hoy.getMonth()]} ©${hoy.getFullYear()}`, marca.nombre || 'Tu marca', 'Bajá ↓']
+  const resto = p.secciones.filter((x) => x.id !== s.id).slice(0, 8)
+  const a = (x) => (ed.editar ? undefined : () => scrollDentro(document.querySelector(`[data-sec="${x.id}"]`), 50))
+  const quieto = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return (
+    <Sec s={s} tipo="landing" className="pc-l-hero v-poster">
+      <div className="pc-l-poster" ref={ref}>
+        <svg className="pc-l-svg" aria-hidden="true" width="0" height="0">
+          <filter id={fid} x="0" y="0" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.006 0.09" numOctaves="2" seed="4">
+              {quieto ? null : <animate attributeName="baseFrequency" dur="16s" values="0.006 0.09;0.009 0.12;0.006 0.09" repeatCount="indefinite" />}
+            </feTurbulence>
+            <feDisplacementMap ref={fil} in="SourceGraphic" scale="10" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+        <div className="pc-l-cielo" style={url ? { backgroundImage: `url("${url}")` } : undefined} />
+        <div className="pc-l-agua" style={{ ...(url ? { backgroundImage: `url("${url}")` } : {}), filter: `url(#${fid})` }} />
+        <div className="pc-l-bruma" />
+        <div className="pc-l-meta">
+          {meta
+            ? meta.map((t, i) => <span key={i}>{t}</span>)
+            : s.items.slice(0, 3).map((x) => <Item key={x.id} s={s} x={x}><T v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Dato" /></Item>)}
+          {ed.editar && ed.sel === s.id && s.items.length < 3 ? <MasItem s={s} texto={s.items.length ? '＋' : '＋ Editar estos datos'} /> : null}
+        </div>
+        <div className="pc-l-poster-txt">
+          <T as="span" className="pc-l-chico" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
+          <T as="h1" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" multi />
+          <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
+          {s.boton || (ed.editar && ed.sel === s.id) ? <button type="button" className="pc-btn grande pc-l-poster-btn" onClick={boton('cta', 'precios', 'contacto')}><T v={s.boton} on={(t) => set({ boton: t })} ph="Botón (opcional)" /></button> : null}
+        </div>
+        <nav className="pc-l-barra">
+          <div className="pc-l-flecha"><i /></div>
+          <button type="button" onClick={ed.editar ? undefined : () => { const sc = ref.current?.closest('.pc-nav-in'); sc && sc.scrollTo({ top: 0, behavior: 'smooth' }) }}>Back</button>
+          <span className="pc-l-nums-p">
+            {resto.map((x, i) => <button type="button" key={x.id} onClick={a(x)} title={x.etiqueta || x.titulo || labelSeccion('landing', x.tipo)}>{String(i + 1).padStart(2, '0')}</button>)}
+          </span>
+          <button type="button" onClick={resto[0] ? a(resto[0]) : undefined}>Next</button>
+        </nav>
+        {ed.editar ? <Img s={s} className="pc-l-foto-mini" /> : null}
+      </div>
+    </Sec>
+  )
+}
+
 function Landing({ p, marca, logo }) {
   const ed = useEd()
   const ref = useRef(null)
@@ -190,7 +274,7 @@ function Landing({ p, marca, logo }) {
       <header className="pc-l-nav">
         <Logo logo={logo} nombre={marca.nombre} />
         <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.etiqueta || s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
-        <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(p.secciones.find((s) => s.tipo === 'cta') || {}).boton || 'Empezar'}</button>
+        <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(() => { const c = p.secciones.find((s) => s.tipo === 'cta') || {}; return c.variante === 'app' ? 'Descargar la app' : c.boton || 'Empezar' })()}</button>
       </header>
       {p.secciones.map((s) => {
         const set = (c) => ed.seccion(s.id, c)
@@ -199,6 +283,7 @@ function Landing({ p, marca, logo }) {
         const cls = (base) => `${base} v-${v || 'base'}`
         switch (s.tipo) {
           case 'hero': {
+            if (v === 'poster') return <Poster key={s.id} s={s} set={set} setI={setI} p={p} marca={marca} ir={ir} boton={boton} />
             const segundo = p.secciones.find((x) => ['beneficios', 'destacado', 'pasos'].includes(x.tipo))
             return (
               <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-hero')}>
@@ -387,10 +472,17 @@ function Landing({ p, marca, logo }) {
                 <Eti s={s} set={set} />
                 <T as="h2" v={s.titulo} on={(t) => set({ titulo: t })} ph="¿Arrancamos?" multi />
                 <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Una línea para empujar" multi />
+                {v === 'app' ? (
+                  <div className="pc-l-tiendas">
+                    <button type="button" className="pc-l-tienda" onClick={boton()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg><span><small>Descargala en</small>App Store</span></button>
+                    <button type="button" className="pc-l-tienda" onClick={boton()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.8v18.4c0 .4.4.6.7.4l15.6-9.2c.3-.2.3-.6 0-.8L4.7 2.4c-.3-.2-.7 0-.7.4z" fill="currentColor"/></svg><span><small>Disponible en</small>Google Play</span></button>
+                  </div>
+                ) : (
                 <div className="pc-l-form">
                   <span className="pc-l-input">tu@email.com</span>
                   <button type="button" className={`pc-btn${v === 'caja' ? ' invertido' : ''}`} onClick={boton()}><T v={s.boton} on={(t) => set({ boton: t })} ph="Botón" /></button>
                 </div>
+                )}
               </Sec>
             )
           default:
@@ -773,6 +865,33 @@ export const CSS_PIEZA = `
 .pc-l-fondo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 0%,rgba(0,0,0,.25) 45%,rgba(0,0,0,.7) 100%)}
 .pc-l-fondo.vacio{background:linear-gradient(135deg,var(--m-pri),color-mix(in srgb,var(--m-pri) 55%,#000))}
 .pc-l-foto-mini{position:absolute!important;left:var(--pad);top:24px;z-index:2;width:120px;height:72px;min-height:0!important;border-radius:10px;border-color:rgba(255,255,255,.6)!important;color:#fff!important;font-size:11px!important;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.pc-l-hero.v-poster{display:block;padding:0;overflow:visible}
+.pc-l-poster{--dil:0;position:relative;min-height:var(--alto,600px);display:grid;grid-template-rows:auto 1fr auto;padding:28px var(--pad) 30px;color:#fff;overflow:hidden;isolation:isolate}
+.pc-l-svg{position:absolute;width:0;height:0}
+.pc-l-cielo,.pc-l-agua{position:absolute;inset:0;z-index:-3;background:linear-gradient(180deg,#071a33 0%,color-mix(in srgb,var(--m-pri) 70%,#071a33) 55%,color-mix(in srgb,var(--m-pri) 55%,#04101f) 100%) center 78%/cover no-repeat;transform:translateY(calc(var(--dil) * 70px)) scale(calc(1 + var(--dil) * .06));will-change:transform}
+.pc-l-cielo{-webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(64% - var(--dil) * 30%),transparent calc(80% - var(--dil) * 30%));mask-image:linear-gradient(180deg,#000 0,#000 calc(64% - var(--dil) * 30%),transparent calc(80% - var(--dil) * 30%))}
+.pc-l-agua{z-index:-2;-webkit-mask-image:linear-gradient(180deg,transparent calc(58% - var(--dil) * 30%),#000 calc(72% - var(--dil) * 30%),#000 calc(80% - var(--dil) * 40%),transparent calc(100% - var(--dil) * 45%));mask-image:linear-gradient(180deg,transparent calc(58% - var(--dil) * 30%),#000 calc(72% - var(--dil) * 30%),#000 calc(80% - var(--dil) * 40%),transparent calc(100% - var(--dil) * 45%))}
+.pc-l-bruma{position:absolute;inset:auto 0 0;height:46%;z-index:-1;pointer-events:none;background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--m-fondo) calc(var(--dil) * 60%),transparent) 45%,var(--m-fondo) 100%)}
+.pc-l-poster::before{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(70% 45% at 50% 34%,rgba(3,12,26,.38) 0%,transparent 100%),linear-gradient(180deg,rgba(3,12,26,.72) 0%,rgba(3,12,26,.48) 40%,rgba(3,12,26,.22) 66%,transparent 84%)}
+.pc-l-meta{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;font:500 12px/1.2 var(--m-fuente);letter-spacing:.06em;text-transform:uppercase}
+.pc-l-meta>*:nth-child(2){text-align:center}
+.pc-l-meta>*:nth-child(3){text-align:right}
+.pc-l-meta .pc-mas{position:absolute;top:58px;left:50%;transform:translateX(-50%);color:#fff;border-color:rgba(255,255,255,.5)!important}
+.pc-l-poster-txt{align-self:start;margin-top:clamp(16px,4vh,56px);display:grid;justify-items:center;text-align:center;gap:clamp(4px,1vw,12px);opacity:calc(1 - var(--dil) * 1.15);transform:translateY(calc(var(--dil) * -60px))}
+.pc-l-chico{font:500 clamp(28px,4vw,56px)/1 var(--m-fuente);letter-spacing:-.04em}
+.pc-l-poster h1{font-family:var(--m-fuente-t);font-size:clamp(72px,14vw,210px);line-height:.86;letter-spacing:-.04em;font-weight:800;text-transform:uppercase;text-shadow:0 2px 6px rgba(0,0,0,.18),0 18px 60px rgba(0,0,0,.35)}
+.pc-l-poster-btn{margin-top:clamp(10px,2vh,22px);background:#fff;color:#0b1a2e}
+.pc-l-poster p{font:650 clamp(18px,2vw,30px)/1.2 var(--m-fuente);letter-spacing:-.02em;color:#fff;max-width:760px;margin-top:6px}
+.pc-l-barra{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px 24px;color:var(--m-texto);opacity:calc(.55 + var(--dil) * .45)}
+.pc-l-flecha{grid-column:1/-1;position:relative;height:12px}
+.pc-l-flecha i{position:absolute;left:0;right:0;top:50%;height:1px;background:currentColor}
+.pc-l-flecha::before,.pc-l-flecha::after{content:'';position:absolute;top:50%;width:9px;height:9px;border:solid currentColor;border-width:0 0 1px 1px}
+.pc-l-flecha::before{left:0;transform:translateY(-50%) rotate(45deg)}
+.pc-l-flecha::after{right:0;transform:translateY(-50%) rotate(-135deg)}
+.pc-l-barra button{background:transparent;color:inherit;font:500 13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;text-transform:uppercase;padding:4px 2px}
+.pc-l-nums-p{display:flex;justify-content:center;gap:clamp(14px,3vw,42px)}
+.pc-l-nums-p button:hover,.pc-l-barra>button:hover{color:var(--m-pri)}
+.v-poster .pc-l-foto-mini{top:auto;bottom:90px}
 .pc-l-logos{padding:clamp(28px,4vw,44px) var(--pad);display:grid;gap:18px;justify-items:center;border-block:1px solid var(--m-linea)}
 .pc-l-logos-t{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--m-tenue)}
 .pc-l-logos-fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(24px,5vw,64px)}
@@ -858,9 +977,16 @@ export const CSS_PIEZA = `
 .pc-l-form{display:flex;gap:8px;margin-top:14px;padding:6px;border-radius:calc(var(--r) + 6px);box-shadow:inset 0 0 0 1px var(--m-linea);background:var(--m-fondo)}
 .pc-l-cta.v-caja .pc-l-form{background:rgba(255,255,255,.14);box-shadow:none}
 .pc-l-input{display:flex;align-items:center;min-width:220px;padding:0 14px;opacity:.6;font-size:14px}
+.pc-l-tiendas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:14px}
+.pc-l-tienda{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 20px 0 16px;border-radius:14px;background:#0b0b0d;color:#fff;text-align:left;transition:transform .15s}
+.pc-l-tienda:hover{transform:translateY(-1px)}
+.pc-l-tienda svg{width:24px;height:24px}
+.pc-l-tienda span{display:grid;font-size:17px;font-weight:620;letter-spacing:-.01em;line-height:1.1}
+.pc-l-tienda small{font-size:10.5px;font-weight:500;opacity:.8;letter-spacing:.01em}
+.pc-l-cta.v-app{background:linear-gradient(180deg,var(--m-fondo),color-mix(in srgb,var(--m-pri) 9%,var(--m-fondo)))}
 .pc-l-pie{display:flex;justify-content:space-between;align-items:center;padding:32px var(--pad);border-top:1px solid var(--m-linea);color:var(--m-tenue);font-size:13px}
 .pc-landing.anima section{opacity:0;transform:translateY(18px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
-.pc-landing.anima section.visto{opacity:1;transform:none}
+.pc-landing.anima section.visto,.pc-landing.anima section.pc-l-hero{opacity:1;transform:none}
 
 .pc-app{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--m-suave);position:relative}
 .pc-app-top{flex:none;display:flex;align-items:center;gap:9px;padding:6px 20px 10px;font-size:15px}
