@@ -1,5 +1,6 @@
 import React from 'react'
 import { useImagen } from './imagenes.js'
+import { tipoPieza } from '../lib/piezas.js'
 
 /*
  * El cuadro de la presentación, igual en el lienzo del editor y en el modo presentación: tamaño fijo (lo da
@@ -62,7 +63,12 @@ export function Tarjeta({ nodo, num = 0, girado = false, marca = false, pista = 
             {nivel === 0 ? <span className="tj-lbl">Objetivo</span> : nivel === 1 ? <span className="tj-num">{String(num + 1).padStart(2, '0')}</span> : null}
             {titulo ?? <T className="tj-t">{nodo.titulo}</T>}
             {detalle ?? (nodo.detalle ? <p className="tj-d">{nodo.detalle}</p> : null)}
-            {nodo.demo ? <span className="tj-pills"><span className="tj-pill">▶ Demo en vivo</span></span> : null}
+            {nodo.demo || nodo.pieza ? (
+              <span className="tj-pills">
+                {nodo.pieza ? <span className="tj-pill">{tipoPieza(nodo.pieza.tipo).icono} {tipoPieza(nodo.pieza.tipo).corto} en vivo</span> : null}
+                {nodo.demo ? <span className="tj-pill">▶ Demo en vivo</span> : null}
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="tj-cara tj-atras">
@@ -70,9 +76,10 @@ export function Tarjeta({ nodo, num = 0, girado = false, marca = false, pista = 
           {atras ?? <p>{nodo.reverso}</p>}
         </div>
       </div>
-      {pista && (nodo.reverso || nodo.demo) ? (
+      {pista && (nodo.reverso || nodo.demo || nodo.pieza) ? (
         <span className="tj-pista" aria-hidden="true">
           {nodo.reverso ? <span title="Se da vuelta">↻</span> : null}
+          {nodo.pieza ? <span title="Tiene pieza en vivo">◆</span> : null}
           {nodo.demo ? <span title="Tiene demo">▶</span> : null}
         </span>
       ) : null}
