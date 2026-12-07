@@ -59,12 +59,12 @@ export const SECCIONES = {
  * tienen variantes: su sección guarda variante ''.
  */
 export const VARIANTES = {
-  'landing:hero': [{ key: 'centrado', label: 'Centrado' }, { key: 'partido', label: 'Con imagen al costado' }, { key: 'foto', label: 'Foto de fondo' }],
+  'landing:hero': [{ key: 'centrado', label: 'Centrado' }, { key: 'partido', label: 'Con imagen al costado' }, { key: 'foto', label: 'Foto de fondo' }, { key: 'poster', label: 'Póster' }],
   'landing:beneficios': [{ key: 'columnas', label: 'Columnas' }, { key: 'tarjetas', label: 'Tarjetas' }, { key: 'lista', label: 'Lista' }],
   'landing:pasos': [{ key: 'linea', label: 'En línea' }, { key: 'tarjetas', label: 'Tarjetas' }],
   'landing:destacado': [{ key: 'izquierda', label: 'Imagen a la izquierda' }, { key: 'derecha', label: 'Imagen a la derecha' }],
   'landing:testimonio': [{ key: 'simple', label: 'Simple' }, { key: 'color', label: 'Con color' }],
-  'landing:cta': [{ key: 'simple', label: 'Simple' }, { key: 'caja', label: 'Caja de color' }],
+  'landing:cta': [{ key: 'simple', label: 'Simple' }, { key: 'caja', label: 'Caja de color' }, { key: 'app', label: 'Descargar la app' }],
   'landing:numeros': [{ key: 'fila', label: 'En fila' }, { key: 'tarjetas', label: 'Tarjetas' }],
 }
 export const variantesDe = (tipoPieza, tipoSec) => VARIANTES[`${tipoPieza}:${tipoSec}`] || []

@@ -163,6 +163,8 @@ test('landing: cada sección arranca con su primer diseño, se puede cambiar y u
   assert.equal(hero.etiqueta, 'Evoria')
   p = cambiarSeccion(p, hero.id, { variante: 'foto' })
   assert.equal(p.secciones.find((s) => s.id === hero.id).variante, 'foto')
+  p = cambiarSeccion(p, hero.id, { variante: 'poster' })
+  assert.equal(p.secciones.find((s) => s.id === hero.id).variante, 'poster', 'la portada tipo póster')
   p = cambiarSeccion(p, hero.id, { variante: 'cualquiera' })
   assert.equal(p.secciones.find((s) => s.id === hero.id).variante, 'centrado')
   // Las piezas sin diseños guardan variante vacía.
