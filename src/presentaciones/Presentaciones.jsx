@@ -9,7 +9,7 @@ import { logoDe } from '../lib/logos.js'
 import { mvpDemoUrl } from '../lib/mvps.js'
 import {
   RAIZ, RONDAS_PRESENTACION, presentaciones, normalizarPresentacion, borradorPresentacion, pasosPresentacion, sugerenciasPresentacion,
-  agregarHijo, cambiarNodo, borrarNodo, reordenar, hijosDe,
+  agregarHijo, cambiarNodo, ordenarArbol, borrarNodo, reordenar, hijosDe,
 } from '../lib/presentaciones.js'
 import Lienzo from './Lienzo.jsx'
 import Presentador, { Vista } from './Presentador.jsx'
@@ -241,7 +241,13 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
 
   // Las acciones del lienzo: estables y siempre sobre el último árbol.
   const acciones = useMemo(() => {
-    const arbol = (f) => setB((x) => ({ ...x, ...f({ nodos: x.nodos }) }))
+    // Si cambió la forma del árbol (cuadros, ramas, orden, imágenes o piezas), se vuelve a ordenar solo.
+    const firma = (ns) => ns.map((n) => `${n.id}:${n.padre}:${n.imagen ? 1 : 0}:${n.pieza ? 1 : 0}`).join('|')
+    const arbol = (f) => setB((x) => {
+      let r = f({ nodos: x.nodos })
+      if (firma(r.nodos) !== firma(x.nodos)) r = ordenarArbol(r)
+      return { ...x, ...r }
+    })
     return {
       cambiar: (id, c) => arbol((a) => cambiarNodo(a, id, c)),
       mover: (id, pos) => arbol((a) => cambiarNodo(a, id, { x: Math.round(pos.x), y: Math.round(pos.y) })),
@@ -257,6 +263,7 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
         })
         return id
       },
+      ordenar: () => setB((x) => ({ ...x, ...ordenarArbol({ nodos: x.nodos }) })),
       abrirPieza: (id, ver = false) => { setVerPieza(!!ver); setEstudio(id) },
       subirImagen: async (id, file) => {
         try {

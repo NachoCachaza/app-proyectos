@@ -240,3 +240,28 @@ test('las piezas no se pisan con otros cuadros ni entre ellas', () => {
     assert.ok(!pisa, `${a.id} pisa a ${c.id}`)
   }
 })
+
+test('ordenarArbol: mapa mental sin superposiciones, ramas a los dos lados y la pieza como subrama', async () => {
+  const { ordenarArbol } = await import('../src/lib/presentaciones.js')
+  const pz = piezaNueva('landing')
+  const nodos = [{ id: RAIZ, padre: null, titulo: 'Objetivo', x: 0, y: 0, pieza: pz }]
+  for (let i = 1; i <= 4; i++) {
+    nodos.push({ id: `r${i}`, padre: RAIZ, titulo: `Rama ${i}`, x: 0, y: 0, pieza: i % 2 ? pz : null })
+    for (let j = 1; j <= 3; j++) nodos.push({ id: `r${i}s${j}`, padre: `r${i}`, titulo: `Sub ${j}`, x: 0, y: 0 })
+  }
+  const b = normalizarPresentacion({ ...borradorPresentacion({ project: { id: 'p1', name: 'App', client: 'Evoria' }, now: AHORA }), nodos })
+  const o = normalizarPresentacion({ ...b, ...ordenarArbol(b) })
+  const lay = layoutArbol(o)
+  const cajas = [...lay, ...piezasArbol(lay)]
+  for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) {
+    const [a, c] = [cajas[i], cajas[j]]
+    assert.ok(!(a.x < c.x + c.w && a.x + a.w > c.x && a.y < c.y + c.h && a.y + a.h > c.y), `${a.id} pisa a ${c.id}`)
+  }
+  const ramas = lay.filter((n) => n.nivel === 1)
+  assert.ok(ramas.some((n) => n.cx > 0) && ramas.some((n) => n.cx < 0), 'ramas a los dos lados')
+  // Las subramas quedan más afuera que su rama, del mismo lado.
+  for (const s of lay.filter((n) => n.nivel === 2)) {
+    const r = lay.find((n) => n.id === s.padre)
+    assert.ok(Math.sign(s.cx) === Math.sign(r.cx) && Math.abs(s.cx) > Math.abs(r.cx))
+  }
+})
