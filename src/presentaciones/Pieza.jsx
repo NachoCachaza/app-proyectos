@@ -504,6 +504,121 @@ function Landing({ p, marca, logo }) {
 
 /* ───────────────────────── App (celular) ───────────────────────── */
 
+/* Íconos de la barra de la app: salen del nombre de cada pantalla (si no se reconoce, uno genérico). */
+const ICONOS = [
+  [/inicio|home|hoy/i, 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
+  [/remeros|comunidad|clientes|personas|equipo|amigos|social/i, 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8'],
+  [/rem|entren|sesi|correr|ejerc/i, 'M4 20L20 4M14 4h6v6M7 13l4 4M3 17l4 4'],
+  [/log|estad|m[eé]tric|progreso|historial|datos/i, 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+  [/leo|video|aprend|curso|clase|tutorial/i, 'M5 4l14 8-14 8z'],
+  [/plan|pago|suscrip|precio|cuenta/i, 'M3 6h18v12H3zM3 10h18M7 15h3'],
+  [/ajuste|config|perfil/i, 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
+  [/pedido|venta|tienda|compra/i, 'M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0'],
+  [/chat|mensaje/i, 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
+]
+const GENERICOS = ['M3 11l9-7 9 7v9H3z', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M4 20V10M10 20V4M16 20v-7', 'M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z', 'M4 6h16M4 12h16M4 18h16']
+function Icono({ titulo, k }) {
+  const d = (ICONOS.find(([re]) => re.test(titulo || '')) || [null, GENERICOS[k % GENERICOS.length]])[1]
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+}
+
+/* Barras de la semana del diseño "Gráfico": alturas fijas por pantalla (salen del id), para que no salten. */
+function barras(id, n = 7) {
+  let h = 0
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return Array.from({ length: n }, (_, i) => { h = (h * 1103515245 + 12345) >>> 0; return 30 + ((h >>> 16) % 60) + (i === n - 2 ? 25 : 0) })
+}
+
+/** El cuerpo de una pantalla según su diseño (piezas.js VARIANTES 'app:pantalla'). */
+function CuerpoApp({ s, toca, setToca }) {
+  const ed = useEd()
+  const ti = (x) => (v) => ed.item(s.id, x.id, v)
+  const v = s.variante
+  const sinNum = (t) => !/\d/.test(t || '')
+  if (v === 'metricas') {
+    const [a, ...resto] = s.items
+    return (
+      <div className="pc-app-met">
+        {a ? (
+          <Item s={s} x={a} className="pc-app-met-a">
+            <svg className="pc-app-ola" viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 Q 25 2 50 20 T 100 20 T 150 20 T 200 20" /></svg>
+            <T as="small" v={a.titulo} on={(t) => ti(a)({ titulo: t })} ph="Métrica" />
+            <T as="strong" v={a.valor} on={(t) => ti(a)({ valor: t })} ph="0" />
+            <T as="span" v={a.texto} on={(t) => ti(a)({ texto: t })} ph="Detalle" />
+          </Item>
+        ) : null}
+        <div className="pc-app-met-g">
+          {resto.map((x) => (
+            <Item key={x.id} s={s} x={x} className="pc-app-met-c">
+              <T as="small" v={x.titulo} on={(t) => ti(x)({ titulo: t })} ph="Métrica" />
+              <T as="strong" v={x.valor} on={(t) => ti(x)({ valor: t })} ph="0" />
+              <T as="span" v={x.texto} on={(t) => ti(x)({ texto: t })} ph="Detalle" />
+            </Item>
+          ))}
+        </div>
+        <MasItem s={s} />
+      </div>
+    )
+  }
+  if (v === 'personas') {
+    return (
+      <div className="pc-app-per">
+        {s.items.map((x, k) => (
+          <Item key={x.id} s={s} x={x} className="pc-app-per-c">
+            <span className="pc-app-per-av" style={{ '--h': `${(k * 67) % 360}deg` }}>{(x.titulo || '?').trim().charAt(0).toUpperCase()}<i /></span>
+            <span className="pc-app-fila-t"><T as="b" v={x.titulo} on={(t) => ti(x)({ titulo: t })} ph="Nombre" /><T as="small" v={x.texto} on={(t) => ti(x)({ texto: t })} ph="De dónde es" /></span>
+            <button type="button" className={`pc-app-pill${toca === x.id ? ' on' : ''}`} onClick={(e) => { if (ed.editar) return; e.stopPropagation(); setToca(toca === x.id ? null : x.id) }}>
+              {toca === x.id && !ed.editar ? '✓ Enviado' : <T v={x.valor} on={(t) => ti(x)({ valor: t })} ph="Acción" />}
+            </button>
+          </Item>
+        ))}
+        <MasItem s={s} />
+      </div>
+    )
+  }
+  if (v === 'videos') {
+    return (
+      <div className="pc-app-vid">
+        {s.items.map((x, k) => (
+          <Item key={x.id} s={s} x={x} className="pc-app-vid-c" onClick={() => !ed.editar && setToca(toca === x.id ? null : x.id)}>
+            <span className={`pc-app-vid-m${toca === x.id ? ' on' : ''}`} style={{ '--k': k }}><i /></span>
+            <span className="pc-app-fila-t"><T as="b" v={x.titulo} on={(t) => ti(x)({ titulo: t })} ph="Título" /><T as="small" v={x.texto} on={(t) => ti(x)({ texto: t })} ph="Duración" /></span>
+            <T as="em" className={sinNum(x.valor) ? 'pill' : ''} v={x.valor} on={(t) => ti(x)({ valor: t })} ph="Precio" />
+          </Item>
+        ))}
+        <MasItem s={s} />
+      </div>
+    )
+  }
+  const lista = (
+    <div className="pc-app-lista">
+      {s.items.map((x) => (
+        <Item key={x.id} s={s} x={x} className={`pc-app-fila${toca === x.id ? ' on' : ''}`} onClick={() => !ed.editar && setToca(toca === x.id ? null : x.id)}>
+          <span className="pc-app-av">{(x.titulo || '?').trim().charAt(0).toUpperCase()}</span>
+          <span className="pc-app-fila-t"><T as="b" v={x.titulo} on={(t) => ti(x)({ titulo: t })} ph="Título" /><T as="small" v={x.texto} on={(t) => ti(x)({ texto: t })} ph="Detalle" /></span>
+          <T as="em" className={sinNum(x.valor) ? 'pill' : ''} v={x.valor} on={(t) => ti(x)({ valor: t })} ph="Valor" />
+        </Item>
+      ))}
+      <MasItem s={s} />
+    </div>
+  )
+  if (v === 'grafico') {
+    const b = barras(s.id)
+    const max = Math.max(...b)
+    return (
+      <>
+        <div className="pc-app-graf">
+          <div className="pc-app-graf-b">
+            {b.map((h, k) => <span key={k} className={k === b.length - 2 ? 'hoy' : ''} style={{ '--h': `${(h / max) * 100}%`, '--k': k }}><b><i /></b><small>{'LMMJVSD'[k]}</small></span>)}
+          </div>
+        </div>
+        {lista}
+      </>
+    )
+  }
+  return lista
+}
+
 function App({ p, marca, logo }) {
   const ed = useEd()
   const [i, setI] = useState(0)
@@ -521,26 +636,17 @@ function App({ p, marca, logo }) {
         <Logo logo={logo} nombre={(p.titulo || marca.nombre || '?').charAt(0)} className="chico" />
         <T as="b" v={p.titulo} on={ed.editar ? (v) => ed.pieza({ titulo: v }) : null} ph="Nombre de la app" />
       </div>
-      <Sec s={s} tipo="app" className="pc-app-pant">
+      <Sec key={s.id} s={s} tipo="app" className={`pc-app-pant v-${s.variante || 'lista'}`}>
         <T as="h1" v={s.titulo} on={(v) => set({ titulo: v })} ph="Pantalla" />
         <T as="p" className="pc-app-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada" multi />
         <Img s={s} className="pc-app-img" vacio={false} />
-        <div className="pc-app-lista">
-          {s.items.map((x) => (
-            <Item key={x.id} s={s} x={x} className={`pc-app-fila${toca === x.id ? ' on' : ''}`} onClick={() => !ed.editar && setToca(toca === x.id ? null : x.id)}>
-              <span className="pc-app-av">{(x.titulo || '?').trim().charAt(0).toUpperCase()}</span>
-              <span className="pc-app-fila-t"><T as="b" v={x.titulo} on={(v) => ed.item(s.id, x.id, { titulo: v })} ph="Título" /><T as="small" v={x.texto} on={(v) => ed.item(s.id, x.id, { texto: v })} ph="Detalle" /></span>
-              <T as="em" v={x.valor} on={(v) => ed.item(s.id, x.id, { valor: v })} ph="Valor" />
-            </Item>
-          ))}
-          <MasItem s={s} />
-        </div>
+        <CuerpoApp s={s} toca={toca} setToca={setToca} />
       </Sec>
       {s.boton || ed.editar ? <button type="button" className="pc-app-fab" onClick={ed.editar ? undefined : () => tocar('✓ Listo')}>＋ <T v={s.boton} on={(v) => set({ boton: v })} ph="Acción" /></button> : null}
       <nav className="pc-app-tabs">
         {pantallas.slice(0, 5).map((x, k) => (
           <button type="button" key={x.id} className={k === i ? 'on' : ''} onClick={(e) => { e.stopPropagation(); setI(k); if (ed.editar) ed.setSel(x.id) }}>
-            <span>{['⌂', '◉', '⚙', '★', '☰'][k]}</span>{x.titulo || 'Pantalla'}
+            <Icono titulo={x.titulo} k={k} />{x.titulo || 'Pantalla'}
           </button>
         ))}
       </nav>
@@ -1012,7 +1118,50 @@ export const CSS_PIEZA = `
 .pc-app-fab{position:absolute;right:18px;bottom:84px;height:50px;padding:0 20px;border-radius:999px;background:var(--m-pri);color:var(--m-pri-txt);font-weight:700;font-size:15px;box-shadow:0 14px 30px -10px color-mix(in srgb,var(--m-pri) 80%,transparent);z-index:3}
 .pc-app-tabs{position:absolute;left:0;right:0;bottom:0;display:flex;padding:8px 8px 22px;background:color-mix(in srgb,var(--m-fondo) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--m-linea);z-index:4}
 .pc-app-tabs button{flex:1;display:grid;justify-items:center;gap:2px;background:transparent;color:var(--m-tenue);font-size:10.5px;font-weight:600;padding:4px 0}
-.pc-app-tabs button span{font-size:19px}
+.pc-app-tabs button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-app-tabs button svg{width:22px;height:22px;margin-bottom:1px}
+.pc-app-pant{animation:pcAppIn .35s cubic-bezier(.2,.7,.2,1)}
+@keyframes pcAppIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.pc-app em.pill,.pc-app-fila em.pill{padding:6px 11px;border-radius:999px;background:color-mix(in srgb,var(--m-pri) 12%,transparent);font-size:12px}
+.pc-app-met{display:grid;gap:10px;margin-top:6px}
+.pc-app-met-a{position:relative;overflow:hidden;display:grid;gap:2px;padding:20px 18px 18px;border-radius:calc(var(--r) * 1.4);background:linear-gradient(150deg,color-mix(in srgb,var(--m-pri) 85%,#06101f),color-mix(in srgb,var(--m-pri) 45%,#06101f));color:#fff;box-shadow:0 18px 40px -18px color-mix(in srgb,var(--m-pri) 80%,transparent)}
+.pc-app-met-a small{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.pc-app-met-a *{color:inherit}
+.pc-app-met-a strong{white-space:nowrap;font-family:var(--m-fuente-t);font-size:46px;line-height:1;letter-spacing:-.04em;font-weight:760}
+.pc-app-met-a span{font-size:13px;opacity:.8}
+.pc-app-ola{position:absolute;left:0;right:0;bottom:-2px;width:200%;height:46px;opacity:.28;animation:pcOla 3.2s linear infinite}
+.pc-app-ola path{fill:none;stroke:currentColor;stroke-width:2.5}
+@keyframes pcOla{to{transform:translateX(-50%)}}
+.pc-app-met-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc-app-met-c{display:grid;gap:2px;padding:14px;border-radius:calc(var(--r) * 1.2);background:var(--m-fondo);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.pc-app-met-c small{font-size:11.5px;font-weight:600;color:var(--m-tenue);text-transform:uppercase;letter-spacing:.05em}
+.pc-app-met-c strong{white-space:nowrap;font-family:var(--m-fuente-t);font-size:26px;letter-spacing:-.03em;font-weight:720;color:var(--m-texto)}
+.pc-app-met-c span{font-size:11.5px;color:var(--m-tenue)}
+.pc-app-graf{padding:16px 14px 10px;border-radius:calc(var(--r) * 1.4);background:var(--m-fondo);box-shadow:0 1px 2px rgba(0,0,0,.05);margin-top:4px}
+.pc-app-graf-b{display:flex;align-items:flex-end;gap:8px;height:110px}
+.pc-app-graf-b span{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
+.pc-app-graf-b b{flex:1;width:100%;display:flex;align-items:flex-end}
+.pc-app-graf-b i{width:100%;height:var(--h);border-radius:8px;background:color-mix(in srgb,var(--m-pri) 22%,transparent);transform-origin:bottom;animation:pcBarra .7s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--k) * 60ms)}
+.pc-app-graf-b .hoy i{background:var(--m-pri)}
+.pc-app-graf-b small{font-size:10px;color:var(--m-tenue);font-weight:600}
+@keyframes pcBarra{from{transform:scaleY(0)}}
+.pc-app-per{display:grid;gap:8px;margin-top:6px}
+.pc-app-per-c{display:flex;align-items:center;gap:12px;padding:12px;border-radius:calc(var(--r) * 1.2);background:var(--m-fondo);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.pc-app-per-av{position:relative;flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;color:#fff;font-weight:700;font-size:17px;background:linear-gradient(140deg,hsl(calc(205deg + var(--h)) 80% 60%),hsl(calc(185deg + var(--h)) 70% 45%))}
+.pc-app-per-av i{position:absolute;right:0;bottom:1px;width:12px;height:12px;border-radius:50%;background:#34c759;box-shadow:0 0 0 2px var(--m-fondo)}
+.pc-app-per-c .pc-app-fila-t{min-width:0;flex:1}
+.pc-app-pill{flex:none;height:30px;padding:0 12px;border-radius:999px;background:var(--m-pri);color:var(--m-pri-txt);font-size:12.5px;font-weight:700;transition:transform .15s}
+.pc-app-pill.on{background:#34c759;color:#fff}
+.pc-app-pill:active{transform:scale(.95)}
+.pc-app-vid{display:grid;gap:10px;margin-top:6px}
+.pc-app-vid-c{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 12px;padding:8px 8px 12px;border-radius:calc(var(--r) * 1.2);background:var(--m-fondo);box-shadow:0 1px 2px rgba(0,0,0,.05);cursor:pointer}
+.pc-app-vid-c .pc-app-fila-t{padding-left:6px;min-width:0}
+.pc-app-vid-c em{margin-right:6px}
+.pc-app-vid-m{grid-column:1/-1;position:relative;display:grid;place-items:center;aspect-ratio:16/8;border-radius:calc(var(--r) * .8);background:linear-gradient(calc(120deg + var(--k) * 40deg),var(--m-pri),color-mix(in srgb,var(--m-acento) 80%,var(--m-pri)))}
+.pc-app-vid-m i{width:44px;height:44px;box-shadow:0 6px 18px rgba(0,0,0,.2);border-radius:50%;background:rgba(255,255,255,.92);position:relative;transition:transform .2s}
+.pc-app-vid-m i::after{content:'';position:absolute;left:17px;top:14px;border:8px solid transparent;border-left:12px solid var(--m-pri);border-right:0}
+.pc-app-vid-m.on i{transform:scale(1.15)}
+.pc-app-vid-c em{font-style:normal;font-weight:700;font-size:13px;color:var(--m-pri)}
 .pc-app-tabs button.on{color:var(--m-pri)}
 
 .pc-dash{min-height:100%;display:grid;grid-template-columns:200px minmax(0,1fr);background:var(--m-suave)}

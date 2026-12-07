@@ -66,6 +66,7 @@ export const VARIANTES = {
   'landing:testimonio': [{ key: 'simple', label: 'Simple' }, { key: 'color', label: 'Con color' }],
   'landing:cta': [{ key: 'simple', label: 'Simple' }, { key: 'caja', label: 'Caja de color' }, { key: 'app', label: 'Descargar la app' }],
   'landing:numeros': [{ key: 'fila', label: 'En fila' }, { key: 'tarjetas', label: 'Tarjetas' }],
+  'app:pantalla': [{ key: 'lista', label: 'Lista' }, { key: 'metricas', label: 'Métricas' }, { key: 'grafico', label: 'Gráfico' }, { key: 'personas', label: 'Personas' }, { key: 'videos', label: 'Videos' }],
 }
 export const variantesDe = (tipoPieza, tipoSec) => VARIANTES[`${tipoPieza}:${tipoSec}`] || []
 
