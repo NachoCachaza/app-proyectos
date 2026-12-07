@@ -203,3 +203,7 @@ test('un cuadro con pieza la guarda y suma un paso para mostrarla en vivo', () =
   const rota = normalizarPresentacion({ ...b, nodos: b.nodos.map((n) => (n.id === 'n1' ? { ...n, pieza: { tipo: 'cualquiera' } } : n)) })
   assert.equal(rota.nodos.find((n) => n.id === 'n1').pieza, null)
 })
+
+test('las pantallas de la app tienen diseños (lista, métricas, gráfico, personas, videos)', () => {
+  assert.deepEqual(variantesDe('app', 'pantalla').map((v) => v.key), ['lista', 'metricas', 'grafico', 'personas', 'videos'])
+})
