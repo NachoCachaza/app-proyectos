@@ -28,6 +28,7 @@ const CSS = `
 .est-btn:hover{filter:brightness(.97)}
 .est-btn.pri{background:${AZUL};color:#fff;box-shadow:none}
 .est-btn.dan{color:var(--red,#d93025)}
+.est-seguro{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
 .est-body{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
 .est-izq{overflow-y:auto;overflow-x:hidden;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;border-right:1px solid var(--border,#e4e4e9);background:var(--card,#fff)}
 .est-sec{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px;padding:12px;border-radius:14px;background:var(--bg-elevated,#f5f5f7)}
@@ -88,6 +89,7 @@ export default function Estudio({ nodo, marca, ver = false, guardada, cliente, r
   const [probar, setProbar] = useState(!puede || (ver && !!nodo.pieza))
   const [m, setM] = useState(() => normalizarMarca(marca))
   const [aviso, setAviso] = useState('')
+  const [seguro, setSeguro] = useState(false) // confirmar sacar la pieza, en la misma pantalla (sin diálogo del navegador)
   const [vuelta, setVuelta] = useState(0) // reinicia la pieza en vivo al volver a "Probar"
   const logoUrl = useImagen(logo)
   const primera = useRef(true)
@@ -229,7 +231,11 @@ export default function Estudio({ nodo, marca, ver = false, guardada, cliente, r
                   </select>
                 </label>
               ) : null}
-              {puede ? <button type="button" className="est-btn dan" onClick={() => { if (window.confirm('¿Sacar la pieza de este cuadro?')) { onPieza(null); onCerrar() } }}>Sacar la pieza del cuadro</button> : null}
+              {puede ? (
+                seguro
+                  ? <span className="est-seguro">¿Sacarla? <button type="button" className="est-btn dan" onClick={() => { onPieza(null); onCerrar() }}>Sí, sacarla</button><button type="button" className="est-btn" onClick={() => setSeguro(false)}>No</button></span>
+                  : <button type="button" className="est-btn dan" onClick={() => setSeguro(true)}>Sacar la pieza del cuadro</button>
+              ) : null}
             </section>
           ) : null}
         </aside>
