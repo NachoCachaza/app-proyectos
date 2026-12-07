@@ -271,6 +271,88 @@ export function moverNodo(arbol, id, nuevoPadre) {
   return { ...arbol, nodos: arbol.nodos.map((x) => (x.id === id ? { ...x, padre: nuevoPadre } : x)) }
 }
 
+/*
+ * El árbol ordenado como un mapa mental (pedido de Nacho, 07/12): el objetivo en el centro, las ramas a los
+ * dos lados (repartidas para que pesen parecido) y cada rama con sus subramas en columnas hacia afuera, una
+ * debajo de la otra en el orden en que se presentan. La pieza de un cuadro (su landing, su app) va como una
+ * subrama más, al final. Nada se pisa y se lee de adentro hacia afuera.
+ */
+const COL_GAP = 120 // entre columnas
+const RAIZ_GAP = 150 // del objetivo a la primera columna
+const HERMANOS_GAP = 28 // entre cuadros de una misma rama
+const RAMAS_GAP = 64 // entre ramas principales
+
+export function ordenarArbol(arbol) {
+  const nodos = arbol.nodos || []
+  const raiz = nodos.find((n) => n.id === RAIZ)
+  if (!raiz) return arbol
+  const nivel = new Map(nodos.map((n) => [n.id, nivelDe(nodos, n.id)]))
+  const t = new Map(nodos.map((n) => [n.id, tamano(n, nivel.get(n.id))]))
+  // Lo que cuelga de un cuadro, en orden: sus hijos y, al final, su pieza.
+  const colgados = (n) => [...hijosDe(nodos, n.id).map((h) => ({ n: h })), ...(n.pieza && n.id !== RAIZ ? [{ pz: n }] : [])]
+  const ancho = (it) => (it.pz ? PIEZA_W : t.get(it.n.id).w)
+  const altoPropio = (it) => (it.pz ? PIEZA_H : t.get(it.n.id).h)
+  const memo = new Map()
+  const alto = (it) => {
+    if (it.pz) return PIEZA_H
+    if (memo.has(it.n.id)) return memo.get(it.n.id)
+    const ks = colgados(it.n)
+    const dentro = ks.reduce((a, k) => a + alto(k), 0) + HERMANOS_GAP * Math.max(0, ks.length - 1)
+    const v = Math.max(altoPropio(it), dentro)
+    memo.set(it.n.id, v)
+    return v
+  }
+  // Ancho de cada columna (profundidad 1, 2, 3…): el del cuadro más ancho que cae en ella.
+  const anchoCol = []
+  const medir = (it, d) => { anchoCol[d] = Math.max(anchoCol[d] || 0, ancho(it)); if (it.n) for (const k of colgados(it.n)) medir(k, d + 1) }
+  const ramas = hijosDe(nodos, RAIZ).map((h) => ({ n: h }))
+  for (const r of ramas) medir(r, 1)
+  const rt = t.get(RAIZ)
+  const inicioCol = [0, rt.w / 2 + RAIZ_GAP]
+  for (let d = 2; d < anchoCol.length + 1; d++) inicioCol[d] = inicioCol[d - 1] + (anchoCol[d - 1] || 0) + COL_GAP
+  // Las ramas se reparten a derecha e izquierda (en orden) para que los dos lados pesen parecido.
+  const altos = ramas.map(alto)
+  const total = altos.reduce((a, b) => a + b, 0)
+  let corte = ramas.length
+  if (ramas.length > 1) {
+    let mejor = Infinity
+    let acc = 0
+    for (let k = 1; k < ramas.length; k++) {
+      acc += altos[k - 1]
+      const dif = Math.abs(acc - (total - acc))
+      if (dif < mejor) { mejor = dif; corte = k }
+    }
+  }
+  const pos = new Map()
+  const piezas = new Map()
+  const ubicar = (it, d, arriba, lado) => {
+    const h = alto(it)
+    const cy = arriba + h / 2
+    const w = ancho(it)
+    const x = lado > 0 ? inicioCol[d] : -inicioCol[d] - w
+    const y = Math.round(cy - altoPropio(it) / 2)
+    if (it.pz) { piezas.set(it.pz.id, { px: Math.round(x), py: y }); return }
+    pos.set(it.n.id, { x: Math.round(x), y })
+    const ks = colgados(it.n)
+    const dentro = ks.reduce((a, k) => a + alto(k), 0) + HERMANOS_GAP * Math.max(0, ks.length - 1)
+    let yk = cy - dentro / 2
+    for (const k of ks) { ubicar(k, d + 1, yk, lado); yk += alto(k) + HERMANOS_GAP }
+  }
+  const lado = (lista, sentido) => {
+    const h = lista.reduce((a, r) => a + alto(r), 0) + RAMAS_GAP * Math.max(0, lista.length - 1)
+    let y = -h / 2
+    for (const r of lista) { ubicar(r, 1, y, sentido); y += alto(r) + RAMAS_GAP }
+  }
+  lado(ramas.slice(0, corte), 1)
+  lado(ramas.slice(corte), -1)
+  pos.set(RAIZ, { x: Math.round(-rt.w / 2), y: Math.round(-rt.h / 2) })
+  if (raiz.pieza) piezas.set(RAIZ, { px: Math.round(-PIEZA_W / 2), py: Math.round(rt.h / 2 + 80) })
+  return {
+    ...arbol,
+    nodos: nodos.map((n) => ({ ...n, ...(pos.get(n.id) || {}), ...(n.pieza ? piezas.get(n.id) || {} : { px: null, py: null }) })),
+  }
+}
+
 /** Sube o baja un cuadro entre sus hermanos (el orden es el orden en que aparece al presentar). */
 export function reordenar(arbol, id, d) {
   const n = arbol.nodos.find((x) => x.id === id)
@@ -345,7 +427,7 @@ export function borradorPresentacion({ project, items = [], ronda = 'fase2', con
     id: idNuevo(), projectId: pid, ronda,
     titulo: `${quien} · ${(RONDAS_PRESENTACION.find((r) => r.key === ronda) || {}).label || ''}`,
     hoy: sug.hoy,
-    nodos: arbol.nodos,
+    nodos: ordenarArbol(arbol).nodos,
     valor: {
       resultado: objetivo === 'El objetivo del cliente, en una frase' ? '' : objetivo,
       certeza: 'Ya lo construimos juntos en la etapa anterior: mismo equipo, mismo sistema.',

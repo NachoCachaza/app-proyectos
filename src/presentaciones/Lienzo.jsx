@@ -58,6 +58,7 @@ export const CSS_LIENZO = `
 .lz-ctl button{height:34px;min-width:34px;padding:0 10px;border-radius:10px;border:0;background:#fff;color:#1d1d1f;font:600 13px/1 ${SF};cursor:pointer;box-shadow:0 0 0 1px #e4e4e9,0 4px 12px -6px rgba(0,0,0,.2)}
 .lz-ctl button:hover{background:#F5F5F7}
 .lz-ayuda{font:500 12px/1.4 ${SF};color:#8e8e93;background:rgba(255,255,255,.85);padding:6px 10px;border-radius:10px}
+@media (max-width:1400px){.lz-ayuda{display:none}}
 .lz-ayuda kbd{font:600 11px/1 ${SF};padding:2px 5px;border-radius:5px;background:#EDEDF0;color:#1d1d1f}
 `
 
@@ -259,6 +260,7 @@ function Interior({ p, acciones, seleccion, setSeleccion, puede, logo, marca }) 
             <div className="lz-ctl">
               <button type="button" onClick={() => rf.zoomOut()} aria-label="Alejar">−</button>
               <button type="button" onClick={() => rf.zoomIn()} aria-label="Acercar">+</button>
+              {puede ? <button type="button" onClick={() => { acciones.ordenar(); setTimeout(() => rf.fitView({ padding: 0.2, maxZoom: 0.9, duration: 600 }), 80) }} title="Ordenar el árbol: el objetivo al centro y las ramas hacia los costados, sin que nada se pise">✦ Ordenar</button> : null}
               <button type="button" onClick={() => rf.fitView({ padding: 0.25, maxZoom: 0.9, duration: 500 })}>Ver todo</button>
             </div>
           </Panel>
