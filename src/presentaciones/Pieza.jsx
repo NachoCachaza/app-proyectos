@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useImagen } from './imagenes.js'
 import { varsMarca, fuentesGoogle } from '../lib/marca.js'
-import { tipoPieza, labelSeccion, numeroDe, MAX_ITEMS } from '../lib/piezas.js'
+import { tipoPieza, labelSeccion, variantesDe, numeroDe, MAX_ITEMS } from '../lib/piezas.js'
 
 /*
  * Dibuja una pieza (landing, app, dashboard, mail o WhatsApp) con la marca del cliente, dentro de su marco
@@ -97,10 +97,13 @@ function Sec({ s, tipo, className = '', children }) {
   const ed = useEd()
   if (!ed.editar) return <section className={className} data-sec={s.id} data-tipo={s.tipo}>{children}</section>
   const sel = ed.sel === s.id
+  const vs = variantesDe(tipo, s.tipo)
+  const iv = Math.max(0, vs.findIndex((v) => v.key === s.variante))
   return (
     <section className={`${className} pc-sec${sel ? ' sel' : ''}`} data-sec={s.id} data-tipo={s.tipo} onClick={() => ed.setSel(s.id)}>
       <div className="pc-sec-barra" onClick={(e) => e.stopPropagation()}>
         <b>{labelSeccion(tipo, s.tipo)}</b>
+        {vs.length > 1 ? <button type="button" className="pc-var" onClick={() => ed.seccion(s.id, { variante: vs[(iv + 1) % vs.length].key })} title="Cambiar el diseño de esta sección">◐ {vs[iv].label}</button> : null}
         <button type="button" onClick={() => ed.mover(s.id, -1)} title="Subir">↑</button>
         <button type="button" onClick={() => ed.mover(s.id, 1)} title="Bajar">↓</button>
         <button type="button" onClick={() => ed.duplicar(s.id)} title="Duplicar">⧉</button>
@@ -125,120 +128,274 @@ function useToque() {
 
 /* ───────────────────────── Landing ───────────────────────── */
 
+/*
+ * Siempre minimalista (pedido de Nacho, 07/12): mucho aire, tipografía grande, líneas finas en vez de cajas y
+ * un solo color de acento. Cada sección tiene 1 a 3 diseños (piezas.js VARIANTES) que se cambian desde su barra.
+ */
+
+/** La etiqueta chiquita arriba del título ("BENEFICIOS"): en el Estudio aparece al elegir la sección. */
+function Eti({ s, set }) {
+  const ed = useEd()
+  if (!s.etiqueta && !(ed.editar && ed.sel === s.id)) return null
+  return <T as="span" className="pc-l-eti" v={s.etiqueta} on={(v) => set({ etiqueta: v })} ph="Etiqueta (opcional)" />
+}
+
+/** Título + bajada de una sección. */
+function Cabeza({ s, set, ph = 'Título de la sección', className = '' }) {
+  const ed = useEd()
+  return (
+    <div className={`pc-l-cab ${className}`}>
+      <Eti s={s} set={set} />
+      <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph={ph} multi />
+      {s.texto || (ed.editar && ed.sel === s.id) ? <T as="p" className="pc-l-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada (opcional)" multi /> : null}
+    </div>
+  )
+}
+
+/** Foto de fondo de la portada (en el Estudio, una miniatura para cambiarla). */
+function Fondo({ s }) {
+  const url = useImagen(s.imagen)
+  return url ? <div className="pc-l-fondo" style={{ backgroundImage: `url("${url}")` }} /> : <div className="pc-l-fondo vacio" />
+}
+
+/* Al presentar, cada sección aparece suave cuando entra en pantalla. */
+function useAparecer(ref, activo) {
+  useEffect(() => {
+    const raiz = ref.current
+    if (!activo || !raiz || typeof IntersectionObserver === 'undefined') return undefined
+    const sc = raiz.closest('.pc-nav-in')
+    const obs = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('visto'); obs.unobserve(e.target) } }),
+      { root: sc, threshold: 0.12 })
+    raiz.classList.add('anima')
+    raiz.querySelectorAll('section').forEach((el) => obs.observe(el))
+    return () => { obs.disconnect(); raiz.classList.remove('anima'); raiz.querySelectorAll('section.visto').forEach((el) => el.classList.remove('visto')) }
+  }, [ref, activo])
+}
+
 function Landing({ p, marca, logo }) {
   const ed = useEd()
   const ref = useRef(null)
   const [abierta, setAbierta] = useState(null)
   const [aviso, tocar] = useToque()
-  const ir = (tipo) => {
-    const el = ref.current?.querySelector(`[data-tipo="${tipo}"]`) || ref.current?.querySelector('[data-tipo="cta"]') || ref.current?.querySelector('[data-tipo="precios"]')
+  useAparecer(ref, !ed.editar)
+  const ir = (...tipos) => {
+    const el = tipos.map((t) => ref.current?.querySelector(`[data-tipo="${t}"]`)).find(Boolean)
     scrollDentro(el)
   }
-  const boton = (destino) => (ed.editar ? undefined : () => (destino ? ir(destino) : tocar('✓ ¡Listo! Te escribimos hoy')))
-  const links = p.secciones.filter((s) => ['beneficios', 'pasos', 'precios', 'faq'].includes(s.tipo)).slice(0, 4)
+  const boton = (...destino) => (ed.editar ? undefined : () => (destino.length ? ir(...destino) : tocar('✓ ¡Listo! Te escribimos hoy')))
+  const links = p.secciones.filter((s) => ['beneficios', 'destacado', 'pasos', 'precios', 'faq', 'contacto'].includes(s.tipo)).slice(0, 4)
+  const elegida = (s) => ed.editar && ed.sel === s.id
   return (
     <div className="pc-landing" ref={ref}>
       <header className="pc-l-nav">
         <Logo logo={logo} nombre={marca.nombre} />
-        <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
-        <button type="button" className="pc-btn" onClick={boton('cta')}>{(p.secciones.find((s) => s.tipo === 'cta') || {}).boton || 'Empezar'}</button>
+        <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.etiqueta || s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
+        <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(p.secciones.find((s) => s.tipo === 'cta') || {}).boton || 'Empezar'}</button>
       </header>
       {p.secciones.map((s) => {
         const set = (c) => ed.seccion(s.id, c)
         const setI = (x) => (c) => ed.item(s.id, x.id, c)
-        if (s.tipo === 'hero') {
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className={`pc-l-hero${s.imagen || ed.editar ? ' con-img' : ''}`}>
-              <div className="pc-l-hero-txt">
-                <T as="h1" v={s.titulo} on={(v) => set({ titulo: v })} ph="El título grande" multi />
-                <T as="p" v={s.texto} on={(v) => set({ texto: v })} ph="Una línea que explica qué gana el cliente" multi />
-                {s.boton || ed.editar ? <button type="button" className="pc-btn grande" onClick={boton('precios')}><T v={s.boton} on={(v) => set({ boton: v })} ph="Texto del botón" /></button> : null}
-              </div>
-              <Img s={s} className="pc-l-hero-img" />
-            </Sec>
-          )
+        const v = s.variante
+        const cls = (base) => `${base} v-${v || 'base'}`
+        switch (s.tipo) {
+          case 'hero': {
+            const segundo = p.secciones.find((x) => ['beneficios', 'destacado', 'pasos'].includes(x.tipo))
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-hero')}>
+                {v === 'foto' ? <Fondo s={s} /> : null}
+                <div className="pc-l-hero-txt">
+                  <Eti s={s} set={set} />
+                  <T as="h1" v={s.titulo} on={(x) => set({ titulo: x })} ph="El título grande" multi />
+                  <T as="p" v={s.texto} on={(x) => set({ texto: x })} ph="Una línea que explica qué gana el cliente" multi />
+                  <div className="pc-l-acciones">
+                    {s.boton || ed.editar ? <button type="button" className="pc-btn grande" onClick={boton('precios', 'cta', 'contacto')}><T v={s.boton} on={(x) => set({ boton: x })} ph="Texto del botón" /></button> : null}
+                    {segundo ? <button type="button" className="pc-link" onClick={boton(segundo.tipo)}>Ver más <span>→</span></button> : null}
+                  </div>
+                </div>
+                {v === 'foto'
+                  ? (ed.editar ? <Img s={s} className="pc-l-foto-mini" /> : null)
+                  : <Img s={s} className="pc-l-hero-img" vacio={v === 'partido' || elegida(s)} />}
+              </Sec>
+            )
+          }
+          case 'logos':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className="pc-l-logos">
+                <T as="span" className="pc-l-logos-t" v={s.titulo} on={(x) => set({ titulo: x })} ph="Confían en nosotros" />
+                <div className="pc-l-logos-fila">
+                  {s.items.map((x) => <Item key={x.id} s={s} x={x} className="pc-l-marca"><T v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Marca" /></Item>)}
+                  <MasItem s={s} texto="＋" />
+                </div>
+              </Sec>
+            )
+          case 'numeros':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-bloque pc-l-numeros')}>
+                {s.titulo || s.etiqueta || elegida(s) ? <Cabeza s={s} set={set} className="centro" ph="Título (opcional)" /> : null}
+                <div className="pc-l-nums">
+                  {s.items.map((x) => (
+                    <Item key={x.id} s={s} x={x} className="pc-l-num-it">
+                      <T as="strong" v={x.valor} on={(t) => setI(x)({ valor: t })} ph="+100" />
+                      <T as="span" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="de qué" />
+                    </Item>
+                  ))}
+                  <MasItem s={s} />
+                </div>
+              </Sec>
+            )
+          case 'beneficios':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-bloque pc-l-benef')}>
+                <Cabeza s={s} set={set} />
+                <div className="pc-l-grid">
+                  {s.items.map((x, i) => (
+                    <Item key={x.id} s={s} x={x} className="pc-l-card">
+                      {v === 'lista' ? <span className="pc-l-check">✓</span> : <span className="pc-l-ico">{String(i + 1).padStart(2, '0')}</span>}
+                      <div>
+                        <T as="h3" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Título" />
+                        <T as="p" v={x.texto} on={(t) => setI(x)({ texto: t })} ph="Detalle" multi />
+                      </div>
+                    </Item>
+                  ))}
+                  <MasItem s={s} />
+                </div>
+                <Img s={s} className="pc-l-banda" vacio={false} />
+              </Sec>
+            )
+          case 'destacado':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-bloque pc-l-dest')}>
+                <Img s={s} className="pc-l-dest-img" />
+                <div className="pc-l-dest-txt">
+                  <Eti s={s} set={set} />
+                  <T as="h2" v={s.titulo} on={(t) => set({ titulo: t })} ph="Título" multi />
+                  <T as="p" className="pc-l-sub" v={s.texto} on={(t) => set({ texto: t })} ph="Texto" multi />
+                  {s.items.length ? (
+                    <ul className="pc-l-puntos">
+                      {s.items.map((x) => <Item key={x.id} s={s} x={x} className="pc-l-punto"><span>✓</span><T v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Un punto" /></Item>)}
+                    </ul>
+                  ) : null}
+                  <MasItem s={s} texto="＋ Punto" />
+                  {s.boton || ed.editar ? <button type="button" className="pc-link" onClick={boton('precios', 'cta', 'contacto')}><T v={s.boton} on={(t) => set({ boton: t })} ph="Link (opcional)" /> <span>→</span></button> : null}
+                </div>
+              </Sec>
+            )
+          case 'pasos':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-bloque pc-l-pasos')}>
+                <Cabeza s={s} set={set} />
+                <div className="pc-l-grid">
+                  {s.items.map((x, i) => (
+                    <Item key={x.id} s={s} x={x} className="pc-l-card">
+                      <span className="pc-l-paso">{i + 1}</span>
+                      <div>
+                        <T as="h3" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Paso" />
+                        <T as="p" v={x.texto} on={(t) => setI(x)({ texto: t })} ph="Detalle" multi />
+                      </div>
+                    </Item>
+                  ))}
+                  <MasItem s={s} texto="＋ Paso" />
+                </div>
+              </Sec>
+            )
+          case 'texto':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-texto">
+                <Eti s={s} set={set} />
+                <T as="h2" v={s.titulo} on={(t) => set({ titulo: t })} ph="Una frase que diga quiénes son" multi />
+                <T as="p" className="pc-l-sub" v={s.texto} on={(t) => set({ texto: t })} ph="Dos o tres líneas más (opcional)" multi />
+                <Img s={s} className="pc-l-banda" vacio={elegida(s)} />
+              </Sec>
+            )
+          case 'testimonio':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-testi')}>
+                <span className="pc-l-comillas">“</span>
+                <T as="blockquote" v={s.texto.replace(/^[“"]|[”"]$/g, '')} on={(t) => set({ texto: t })} ph="Lo que dijo el cliente" multi />
+                <div className="pc-l-autor">
+                  <Img s={s} className="pc-l-avatar" />
+                  <span><T as="b" v={s.titulo} on={(t) => set({ titulo: t })} ph="Nombre" /><T as="small" v={s.boton} on={(t) => set({ boton: t })} ph="Cargo o empresa" /></span>
+                </div>
+              </Sec>
+            )
+          case 'precios': {
+            const medio = Math.floor((s.items.length - 1) / 2)
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-precios">
+                <Cabeza s={s} set={set} className="centro" ph="Planes" />
+                <div className="pc-l-grid">
+                  {s.items.map((x, i) => {
+                    const top = i === medio && s.items.length > 2
+                    return (
+                      <Item key={x.id} s={s} x={x} className={`pc-l-plan${top ? ' top' : ''}`}>
+                        <T as="h3" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Plan" />
+                        <T as="strong" v={x.valor} on={(t) => setI(x)({ valor: t })} ph="$0" />
+                        <T as="p" v={x.texto} on={(t) => setI(x)({ texto: t })} ph="Para quién es" multi />
+                        {s.boton || ed.editar ? <button type="button" className={`pc-btn${top ? '' : ' borde'}`} onClick={boton()}>{ed.editar && i === 0 ? <T v={s.boton} on={(t) => set({ boton: t })} ph="Botón" /> : s.boton}</button> : null}
+                      </Item>
+                    )
+                  })}
+                  <MasItem s={s} texto="＋ Plan" />
+                </div>
+              </Sec>
+            )
+          }
+          case 'faq':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-faq">
+                <Cabeza s={s} set={set} ph="Preguntas frecuentes" />
+                <div className="pc-l-qs">
+                  {s.items.map((x) => {
+                    const open = ed.editar || abierta === x.id
+                    return (
+                      <Item key={x.id} s={s} x={x} className={`pc-l-q${open ? ' open' : ''}`} onClick={() => !ed.editar && setAbierta(open ? null : x.id)}>
+                        <div className="pc-l-q-h"><T as="b" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Pregunta" /><span>+</span></div>
+                        {open ? <T as="p" v={x.texto} on={(t) => setI(x)({ texto: t })} ph="Respuesta" multi /> : null}
+                      </Item>
+                    )
+                  })}
+                  <MasItem s={s} texto="＋ Pregunta" />
+                </div>
+              </Sec>
+            )
+          case 'contacto':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-contacto">
+                <div>
+                  <Cabeza s={s} set={set} ph="Hablemos" />
+                  <dl className="pc-l-datos">
+                    {s.items.map((x) => (
+                      <Item key={x.id} s={s} x={x} className="pc-l-dato">
+                        <T as="dt" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Dato" />
+                        <T as="dd" v={x.texto} on={(t) => setI(x)({ texto: t })} ph="Valor" />
+                      </Item>
+                    ))}
+                    <MasItem s={s} texto="＋ Dato" />
+                  </dl>
+                </div>
+                <div className="pc-l-form2">
+                  <span className="pc-l-campo">Nombre</span>
+                  <span className="pc-l-campo">Email</span>
+                  <span className="pc-l-campo alto">Mensaje</span>
+                  <button type="button" className="pc-btn" onClick={boton()}><T v={s.boton} on={(t) => set({ boton: t })} ph="Enviar" /></button>
+                </div>
+              </Sec>
+            )
+          case 'cta':
+            return (
+              <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-cta')}>
+                <Eti s={s} set={set} />
+                <T as="h2" v={s.titulo} on={(t) => set({ titulo: t })} ph="¿Arrancamos?" multi />
+                <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Una línea para empujar" multi />
+                <div className="pc-l-form">
+                  <span className="pc-l-input">tu@email.com</span>
+                  <button type="button" className={`pc-btn${v === 'caja' ? ' invertido' : ''}`} onClick={boton()}><T v={s.boton} on={(t) => set({ boton: t })} ph="Botón" /></button>
+                </div>
+              </Sec>
+            )
+          default:
+            return null
         }
-        if (s.tipo === 'beneficios' || s.tipo === 'pasos') {
-          const pasos = s.tipo === 'pasos'
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className={`pc-l-bloque${pasos ? ' pc-l-pasos' : ''}`}>
-              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título de la sección" />
-              <T as="p" className="pc-l-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada (opcional)" multi />
-              <div className="pc-l-grid">
-                {s.items.map((x, i) => (
-                  <Item key={x.id} s={s} x={x} className="pc-l-card">
-                    <span className="pc-l-num">{pasos ? i + 1 : ['✦', '◆', '●', '▲', '■', '★', '✚', '◎'][i % 8]}</span>
-                    <T as="h3" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Título" />
-                    <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Detalle" multi />
-                  </Item>
-                ))}
-                <MasItem s={s} />
-              </div>
-              <Img s={s} className="pc-l-banda" vacio={false} />
-            </Sec>
-          )
-        }
-        if (s.tipo === 'testimonio') {
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className="pc-l-testi">
-              <T as="blockquote" v={s.texto} on={(v) => set({ texto: v })} ph="“Lo que dijo el cliente”" multi />
-              <div className="pc-l-autor">
-                <Img s={s} className="pc-l-avatar" />
-                <span><T as="b" v={s.titulo} on={(v) => set({ titulo: v })} ph="Nombre" /><T as="small" v={s.boton} on={(v) => set({ boton: v })} ph="Cargo o empresa" /></span>
-              </div>
-            </Sec>
-          )
-        }
-        if (s.tipo === 'precios') {
-          const medio = Math.floor((s.items.length - 1) / 2)
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque">
-              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Planes" />
-              <T as="p" className="pc-l-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada (opcional)" multi />
-              <div className="pc-l-grid">
-                {s.items.map((x, i) => (
-                  <Item key={x.id} s={s} x={x} className={`pc-l-plan${i === medio && s.items.length > 2 ? ' top' : ''}`}>
-                    <T as="h3" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Plan" />
-                    <T as="strong" v={x.valor} on={(v) => setI(x)({ valor: v })} ph="$0" />
-                    <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Para quién es" multi />
-                    {s.boton || ed.editar ? <button type="button" className="pc-btn" onClick={boton()}>{ed.editar && i === 0 ? <T v={s.boton} on={(v) => set({ boton: v })} ph="Botón" /> : s.boton}</button> : null}
-                  </Item>
-                ))}
-                <MasItem s={s} texto="＋ Plan" />
-              </div>
-            </Sec>
-          )
-        }
-        if (s.tipo === 'faq') {
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-faq">
-              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Preguntas frecuentes" />
-              {s.items.map((x) => {
-                const open = ed.editar || abierta === x.id
-                return (
-                  <Item key={x.id} s={s} x={x} className={`pc-l-q${open ? ' open' : ''}`} onClick={() => !ed.editar && setAbierta(open ? null : x.id)}>
-                    <div className="pc-l-q-h"><T as="b" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Pregunta" /><span>{open ? '−' : '+'}</span></div>
-                    {open ? <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Respuesta" multi /> : null}
-                  </Item>
-                )
-              })}
-              <MasItem s={s} texto="＋ Pregunta" />
-            </Sec>
-          )
-        }
-        if (s.tipo === 'cta') {
-          return (
-            <Sec key={s.id} s={s} tipo="landing" className="pc-l-cta">
-              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="¿Arrancamos?" multi />
-              <T as="p" v={s.texto} on={(v) => set({ texto: v })} ph="Una línea para empujar" multi />
-              <div className="pc-l-form">
-                <span className="pc-l-input">tu@email.com</span>
-                <button type="button" className="pc-btn invertido" onClick={boton()}><T v={s.boton} on={(v) => set({ boton: v })} ph="Botón" /></button>
-              </div>
-            </Sec>
-          )
-        }
-        return null
       })}
       <footer className="pc-l-pie"><Logo logo={logo} nombre={marca.nombre} /><small>© {new Date().getFullYear()} {marca.nombre}</small></footer>
       {aviso}
@@ -555,6 +712,7 @@ export const CSS_PIEZA = `
 .pc-sec-barra b{padding:0 8px;font-weight:650;opacity:.8;white-space:nowrap}
 .pc-sec-barra button{width:26px;height:24px;border-radius:7px;background:transparent;color:#fff;font-size:12px}
 .pc-sec-barra button:hover{background:rgba(255,255,255,.15)}
+.pc-sec-barra .pc-var{width:auto;padding:0 9px;background:rgba(255,255,255,.12);white-space:nowrap}
 .pc-sec-barra .dan:hover{background:rgba(255,69,58,.35)}
 .pc-item{position:relative}
 .pc-item-x{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;background:#1d1d1f!important;color:#fff!important;font-size:10px;display:none;z-index:4}
@@ -578,51 +736,131 @@ export const CSS_PIEZA = `
 .pc-cel-estado span:last-child{font-size:10px;letter-spacing:1px}
 .pc-cel-in{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 
-.pc-landing{min-height:100%;background:var(--m-fondo)}
-.pc-l-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:22px;padding:14px clamp(18px,4vw,48px);background:color-mix(in srgb,var(--m-fondo) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--m-linea)}
-.pc-l-nav nav{flex:1;display:flex;gap:22px;justify-content:center}
-.pc-l-nav nav a{font-size:14px;color:var(--m-tenue);cursor:pointer}
+.pc-landing{min-height:100%;background:var(--m-fondo);--pad:max(clamp(20px,6vw,80px),calc((100% - 1100px) / 2))}
+.pc-l-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:24px;padding:14px var(--pad);background:color-mix(in srgb,var(--m-fondo) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid color-mix(in srgb,var(--m-linea) 70%,transparent)}
+.pc-l-nav nav{flex:1;display:flex;gap:26px;justify-content:center}
+.pc-l-nav nav a{font-size:13.5px;color:var(--m-tenue);cursor:pointer;transition:color .2s}
 .pc-l-nav nav a:hover{color:var(--m-texto)}
-.pc-l-hero{display:grid;gap:40px;align-items:center;padding:clamp(40px,7vw,96px) clamp(18px,5vw,64px);background:radial-gradient(120% 90% at 100% 0%,var(--m-acento) 0%,transparent 60%),var(--m-fondo)}
-.pc-l-hero.con-img{grid-template-columns:1.1fr .9fr}
-.pc-l-hero-txt{display:grid;gap:18px;justify-items:start}
-.pc-l-hero h1{font-size:clamp(32px,4vw,58px);line-height:1.04;letter-spacing:-.035em;font-weight:750}
-.pc-l-hero p{font-size:clamp(16px,1.4vw,19px);line-height:1.5;color:var(--m-tenue);max-width:520px}
-.pc-l-hero-img{aspect-ratio:4/3.4;border-radius:calc(var(--r) * 1.6);box-shadow:0 30px 70px -30px rgba(0,0,0,.35)}
-.pc-l-bloque{padding:clamp(40px,6vw,80px) clamp(18px,5vw,64px);display:grid;gap:12px}
-.pc-l-bloque:nth-of-type(even){background:var(--m-suave)}
-.pc-l-bloque h2{font-size:clamp(26px,3vw,40px);letter-spacing:-.03em;font-weight:720;text-align:center}
-.pc-l-sub{text-align:center;color:var(--m-tenue);font-size:16px;max-width:600px;margin:0 auto!important}
-.pc-l-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:22px}
-.pc-l-card{display:grid;gap:8px;align-content:start;padding:24px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
-.pc-l-card h3{font-size:18px;letter-spacing:-.015em}
-.pc-l-card p{font-size:14.5px;line-height:1.5;color:var(--m-tenue)}
-.pc-l-num{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r);background:var(--m-acento);color:var(--m-acento-txt);font-weight:750;font-size:16px;margin-bottom:6px}
-.pc-l-pasos .pc-l-num{background:var(--m-pri);color:var(--m-pri-txt);border-radius:50%}
-.pc-l-banda{height:240px;border-radius:calc(var(--r) * 1.3);margin-top:20px}
-.pc-l-testi{padding:clamp(50px,7vw,96px) clamp(18px,8vw,120px);text-align:center;display:grid;gap:22px;justify-items:center;background:var(--m-pri);color:var(--m-pri-txt)}
-.pc-l-testi blockquote{font-size:clamp(22px,2.6vw,34px);line-height:1.3;letter-spacing:-.02em;font-weight:600;max-width:860px}
+.pc-btn.chico{height:34px;padding:0 15px;font-size:13px}
+.pc-btn.borde{background:transparent;color:var(--m-texto);box-shadow:inset 0 0 0 1px var(--m-linea)}
+.pc-btn.borde:hover{box-shadow:inset 0 0 0 1px var(--m-texto);filter:none}
+.pc-link{display:inline-flex;align-items:center;gap:6px;background:transparent;color:var(--m-texto);font-weight:600;font-size:15px;padding:0}
+.pc-link span{transition:transform .2s;color:var(--m-pri)}
+.pc-link:hover span{transform:translateX(3px)}
+.pc-l-eti{display:inline-block;font-family:var(--m-fuente);font-size:12px;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:var(--m-pri)}
+.pc-l-cab{display:grid;gap:14px;justify-items:start;max-width:720px}
+.pc-l-cab.centro{justify-items:center;text-align:center;margin:0 auto}
+.pc-l-bloque{padding:clamp(56px,8vw,112px) var(--pad);display:grid;gap:clamp(28px,4vw,48px)}
+.pc-l-bloque h2,.pc-l-dest h2,.pc-l-cta h2{font-size:clamp(28px,3.4vw,46px);line-height:1.08;letter-spacing:-.035em;font-weight:650}
+.pc-l-sub{color:var(--m-tenue);font-size:clamp(15.5px,1.3vw,18px);line-height:1.55;max-width:600px}
+.pc-l-hero{position:relative;overflow:hidden;display:grid;gap:clamp(36px,5vw,64px);align-items:center;padding:clamp(72px,11vw,150px) var(--pad) clamp(56px,8vw,110px)}
+.pc-l-hero.v-centrado{justify-items:center;text-align:center;background:radial-gradient(55% 60% at 50% 0%,color-mix(in srgb,var(--m-acento) 70%,transparent) 0%,transparent 100%),var(--m-fondo)}
+.pc-l-hero.v-centrado .pc-l-hero-txt{justify-items:center;max-width:880px}
+.pc-l-hero.v-centrado .pc-l-hero-img{width:100%;aspect-ratio:16/8}
+.pc-l-hero.v-partido{grid-template-columns:1.05fr .95fr}
+.pc-l-hero-txt{position:relative;z-index:1;display:grid;gap:22px;justify-items:start}
+.pc-l-hero h1{font-size:clamp(38px,5.6vw,80px);line-height:1;letter-spacing:-.05em;font-weight:680;text-wrap:balance}
+.pc-l-hero p{font-size:clamp(16.5px,1.5vw,20px);line-height:1.5;color:var(--m-tenue);max-width:560px;text-wrap:pretty}
+.pc-l-acciones{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:6px}
+.pc-l-hero-img{aspect-ratio:4/3.6;border-radius:calc(var(--r) * 1.6);box-shadow:0 1px 0 var(--m-linea),0 40px 80px -40px rgba(0,0,0,.35)}
+.pc-l-hero.v-foto{min-height:min(620px,92vh);align-content:end;color:#fff;padding-top:clamp(120px,16vw,200px)}
+.pc-l-hero.v-foto p{color:rgba(255,255,255,.82)}
+.pc-l-hero.v-foto .pc-l-eti{color:#fff;opacity:.85}
+.pc-l-hero.v-foto .pc-link{color:#fff}
+.pc-l-hero.v-foto .pc-link span{color:#fff}
+.pc-l-hero.v-foto .pc-btn{background:#fff;color:#111}
+.pc-l-fondo{position:absolute;inset:0;background:var(--m-pri) center/cover no-repeat}
+.pc-l-fondo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 0%,rgba(0,0,0,.25) 45%,rgba(0,0,0,.7) 100%)}
+.pc-l-fondo.vacio{background:linear-gradient(135deg,var(--m-pri),color-mix(in srgb,var(--m-pri) 55%,#000))}
+.pc-l-foto-mini{position:absolute!important;left:var(--pad);top:24px;z-index:2;width:120px;height:72px;min-height:0!important;border-radius:10px;border-color:rgba(255,255,255,.6)!important;color:#fff!important;font-size:11px!important;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.pc-l-logos{padding:clamp(28px,4vw,44px) var(--pad);display:grid;gap:18px;justify-items:center;border-block:1px solid var(--m-linea)}
+.pc-l-logos-t{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--m-tenue)}
+.pc-l-logos-fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(24px,5vw,64px)}
+.pc-l-marca{font-family:var(--m-fuente-t);font-size:clamp(17px,1.8vw,22px);font-weight:700;letter-spacing:-.03em;color:var(--m-texto);opacity:.42;transition:opacity .2s}
+.pc-l-marca:hover{opacity:.8}
+.pc-l-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.pc-l-num-it{display:grid;gap:6px;padding:8px clamp(16px,2.4vw,32px);border-left:1px solid var(--m-linea)}
+.pc-l-num-it:first-child{border-left:0}
+.pc-l-num-it strong{font-family:var(--m-fuente-t);font-size:clamp(32px,3.8vw,54px);line-height:1;letter-spacing:-.045em;font-weight:650;white-space:nowrap}
+.pc-l-nums>.pc-mas,.pc-l-grid>.pc-mas{grid-column:1/-1;margin-top:4px}
+.pc-l-num-it span{color:var(--m-tenue);font-size:14.5px}
+.pc-l-numeros.v-tarjetas .pc-l-nums{gap:14px}
+.pc-l-numeros.v-tarjetas .pc-l-num-it{border:0;padding:28px;border-radius:calc(var(--r) * 1.3);background:var(--m-suave)}
+.pc-l-numeros.v-fila{padding-block:clamp(40px,6vw,72px)}
+.pc-l-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:clamp(20px,3vw,40px)}
+.pc-l-card{display:grid;gap:14px;align-content:start}
+.pc-l-card h3{font-size:18px;letter-spacing:-.02em;font-weight:620;margin-bottom:6px}
+.pc-l-card p{font-size:15px;line-height:1.55;color:var(--m-tenue)}
+.pc-l-ico{font-size:12.5px;font-weight:600;letter-spacing:.06em;color:var(--m-pri);padding-top:14px;border-top:1px solid var(--m-texto);width:100%;opacity:.9}
+.v-tarjetas .pc-l-grid{gap:14px}
+.v-tarjetas .pc-l-card{padding:28px;border-radius:calc(var(--r) * 1.3);background:var(--m-suave)}
+.v-tarjetas .pc-l-ico{border:0;padding:0}
+.pc-l-benef.v-lista .pc-l-grid{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 48px}
+.pc-l-benef.v-lista .pc-l-card{grid-template-columns:auto 1fr;gap:16px;padding:22px 0;border-bottom:1px solid var(--m-linea)}
+.pc-l-check{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--m-pri) 12%,transparent);color:var(--m-pri);font-size:13px;font-weight:700}
+.pc-l-banda{height:clamp(220px,30vw,380px);border-radius:calc(var(--r) * 1.4)}
+.pc-l-dest{grid-template-columns:1fr 1fr;align-items:center;gap:clamp(32px,6vw,88px)}
+.pc-l-dest.v-derecha .pc-l-dest-img{order:2}
+.pc-l-dest-img{aspect-ratio:4/3.4;border-radius:calc(var(--r) * 1.4);min-height:200px}
+.pc-l-dest-txt{display:grid;gap:18px;justify-items:start;align-content:center}
+.pc-l-puntos{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:12px;width:100%}
+.pc-l-punto{display:flex;align-items:center;gap:12px;font-size:15.5px}
+.pc-l-punto>span:first-child{color:var(--m-pri);font-weight:700}
+.pc-l-pasos.v-linea .pc-l-card{grid-template-columns:1fr;position:relative}
+.pc-l-paso{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--m-linea);background:var(--m-fondo);color:var(--m-pri);font-weight:650;font-size:15px;position:relative;z-index:1}
+.pc-l-pasos.v-linea .pc-l-card::before{content:'';position:absolute;top:20px;left:40px;right:calc(-1 * clamp(20px,3vw,40px));height:1px;background:var(--m-linea)}
+.pc-l-pasos.v-linea .pc-l-card:last-of-type::before{display:none}
+.pc-l-pasos.v-tarjetas .pc-l-paso{background:var(--m-pri);color:var(--m-pri-txt);box-shadow:none}
+.pc-l-texto{justify-items:center;text-align:center}
+.pc-l-texto h2{font-weight:520;max-width:900px;letter-spacing:-.03em;line-height:1.18;text-wrap:balance}
+.pc-l-texto .pc-l-sub{margin:0 auto}
+.pc-l-texto .pc-l-banda{width:100%}
+.pc-l-testi{padding:clamp(64px,9vw,128px) var(--pad);text-align:center;display:grid;gap:26px;justify-items:center}
+.pc-l-comillas{font-family:Georgia,serif;font-size:72px;line-height:.5;height:30px;color:var(--m-pri)}
+.pc-l-testi blockquote{font-size:clamp(22px,2.8vw,36px);line-height:1.28;letter-spacing:-.025em;font-weight:520;max-width:880px;text-wrap:balance}
+.pc-l-testi.v-color{background:var(--m-pri);color:var(--m-pri-txt)}
+.pc-l-testi.v-color .pc-l-comillas{color:inherit;opacity:.6}
 .pc-l-autor{display:flex;align-items:center;gap:12px;text-align:left}
 .pc-l-autor span{display:grid;gap:2px}
-.pc-l-autor small{opacity:.75;font-size:13px}
-.pc-l-avatar{width:48px;height:48px;border-radius:50%;min-height:0!important;font-size:0!important;border-width:1.5px!important}
-.pc-l-plan{display:grid;gap:10px;align-content:start;justify-items:start;padding:28px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
-.pc-l-plan.top{box-shadow:0 0 0 2px var(--m-pri),0 24px 60px -30px color-mix(in srgb,var(--m-pri) 70%,transparent);transform:translateY(-6px)}
-.pc-l-plan h3{font-size:16px;color:var(--m-tenue);font-weight:600}
-.pc-l-plan strong{font-family:var(--m-fuente-t);font-size:40px;letter-spacing:-.03em;font-weight:760}
-.pc-l-plan p{font-size:14px;color:var(--m-tenue)}
-.pc-l-plan .pc-btn{width:100%;margin-top:6px}
-.pc-l-faq{max-width:820px;margin:0 auto;width:100%;background:transparent!important}
-.pc-l-q{padding:18px 4px;border-bottom:1px solid var(--m-linea);cursor:pointer;display:grid;gap:8px}
-.pc-l-q-h{display:flex;justify-content:space-between;gap:12px;font-size:16.5px}
-.pc-l-q-h span{color:var(--m-pri);font-size:22px;line-height:1}
-.pc-l-q p{color:var(--m-tenue);font-size:15px;line-height:1.55}
-.pc-l-cta{margin:clamp(18px,4vw,48px);padding:clamp(40px,6vw,72px);border-radius:calc(var(--r) * 2);background:var(--m-pri);color:var(--m-pri-txt);display:grid;gap:14px;justify-items:center;text-align:center}
-.pc-l-cta h2{font-size:clamp(28px,3.4vw,46px);letter-spacing:-.03em;font-weight:750}
-.pc-l-cta p{opacity:.85;font-size:17px}
-.pc-l-form{display:flex;gap:8px;margin-top:10px;padding:6px;border-radius:calc(var(--r) + 6px);background:rgba(255,255,255,.16)}
-.pc-l-input{display:flex;align-items:center;min-width:220px;padding:0 14px;opacity:.75;font-size:14px}
-.pc-l-pie{display:flex;justify-content:space-between;align-items:center;padding:28px clamp(18px,5vw,64px);border-top:1px solid var(--m-linea);color:var(--m-tenue);font-size:13px}
+.pc-l-autor b{font-weight:620;font-size:15px}
+.pc-l-autor small{opacity:.65;font-size:13px}
+.pc-l-avatar{width:44px;height:44px;border-radius:50%;min-height:0!important;font-size:0!important;border-width:1.5px!important}
+.pc-l-precios .pc-l-grid{gap:16px;align-items:stretch}
+.pc-l-plan{display:grid;gap:12px;align-content:start;justify-items:start;padding:30px;border-radius:calc(var(--r) * 1.3);box-shadow:inset 0 0 0 1px var(--m-linea)}
+.pc-l-plan.top{box-shadow:inset 0 0 0 1.5px var(--m-pri),0 30px 60px -36px color-mix(in srgb,var(--m-pri) 60%,transparent)}
+.pc-l-plan h3{font-size:14px;color:var(--m-tenue);font-weight:600;letter-spacing:.02em}
+.pc-l-plan strong{font-family:var(--m-fuente-t);font-size:44px;line-height:1;letter-spacing:-.04em;font-weight:650}
+.pc-l-plan p{font-size:14.5px;color:var(--m-tenue);line-height:1.5}
+.pc-l-plan .pc-btn{width:100%;margin-top:10px}
+.pc-l-faq{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:start}
+.pc-l-qs{display:grid;border-top:1px solid var(--m-linea)}
+.pc-l-q{padding:20px 2px;border-bottom:1px solid var(--m-linea);cursor:pointer;display:grid;gap:10px}
+.pc-l-q-h{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:16.5px}
+.pc-l-q-h b{font-weight:600}
+.pc-l-q-h span{color:var(--m-tenue);font-size:22px;font-weight:300;line-height:1;transition:transform .25s}
+.pc-l-q.open .pc-l-q-h span{transform:rotate(45deg)}
+.editando .pc-l-q-h span{opacity:0}
+.pc-l-q p{color:var(--m-tenue);font-size:15px;line-height:1.6;max-width:600px}
+.pc-l-contacto{grid-template-columns:1fr 1fr;align-items:start;gap:clamp(32px,6vw,88px)}
+.pc-l-datos{display:grid;gap:0;margin:28px 0 0}
+.pc-l-dato{display:grid;grid-template-columns:110px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--m-linea)}
+.pc-l-dato dt{color:var(--m-tenue);font-size:13.5px}
+.pc-l-dato dd{margin:0;font-weight:560;font-size:15px}
+.pc-l-form2{display:grid;gap:10px;padding:clamp(20px,3vw,32px);border-radius:calc(var(--r) * 1.3);background:var(--m-suave)}
+.pc-l-campo{display:flex;align-items:center;height:46px;padding:0 14px;border-radius:var(--r);background:var(--m-fondo);box-shadow:inset 0 0 0 1px var(--m-linea);color:var(--m-tenue);font-size:14px}
+.pc-l-campo.alto{height:104px;align-items:flex-start;padding-top:13px}
+.pc-l-form2 .pc-btn{height:46px;margin-top:4px}
+.pc-l-cta{padding:clamp(64px,9vw,128px) var(--pad);display:grid;gap:16px;justify-items:center;text-align:center;border-top:1px solid var(--m-linea)}
+.pc-l-cta p{color:var(--m-tenue);font-size:17px}
+.pc-l-cta.v-caja{margin:clamp(16px,3vw,40px) var(--pad);padding:clamp(48px,7vw,88px) clamp(24px,5vw,64px);border:0;border-radius:calc(var(--r) * 2);background:var(--m-pri);color:var(--m-pri-txt)}
+.pc-l-cta.v-caja p{color:inherit;opacity:.82}
+.pc-l-cta.v-caja .pc-l-eti{color:inherit;opacity:.8}
+.pc-l-form{display:flex;gap:8px;margin-top:14px;padding:6px;border-radius:calc(var(--r) + 6px);box-shadow:inset 0 0 0 1px var(--m-linea);background:var(--m-fondo)}
+.pc-l-cta.v-caja .pc-l-form{background:rgba(255,255,255,.14);box-shadow:none}
+.pc-l-input{display:flex;align-items:center;min-width:220px;padding:0 14px;opacity:.6;font-size:14px}
+.pc-l-pie{display:flex;justify-content:space-between;align-items:center;padding:32px var(--pad);border-top:1px solid var(--m-linea);color:var(--m-tenue);font-size:13px}
+.pc-landing.anima section{opacity:0;transform:translateY(18px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.pc-landing.anima section.visto{opacity:1;transform:none}
 
 .pc-app{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--m-suave);position:relative}
 .pc-app-top{flex:none;display:flex;align-items:center;gap:9px;padding:6px 20px 10px;font-size:15px}
@@ -718,6 +956,6 @@ export const CSS_PIEZA = `
 .pc-wa-pie span{flex:1;height:38px;display:flex;align-items:center;padding:0 14px;border-radius:20px;background:#fff;color:#8696a0;font-size:14px}
 .pc-wa-pie b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--m-pri);color:var(--m-pri-txt);font-size:14px}
 
-@media (max-width:760px){.pc-l-hero.con-img{grid-template-columns:1fr}.pc-l-nav nav{display:none}.pc-dash{grid-template-columns:1fr}.pc-d-side{display:none}}
+@media (max-width:760px){.pc-l-hero.v-partido,.pc-l-dest,.pc-l-faq,.pc-l-contacto{grid-template-columns:1fr}.pc-l-dest.v-derecha .pc-l-dest-img{order:0}.pc-l-num-it{border-left:0}.pc-l-nav nav{display:none}.pc-dash{grid-template-columns:1fr}.pc-d-side{display:none}}
 @media (prefers-reduced-motion:reduce){.pc *{animation:none!important;transition:none!important}}
 `

@@ -7,7 +7,7 @@ import {
 } from '../src/lib/marca.js'
 import {
   TIPOS_PIEZA, piezaNueva, normalizarPieza, cambiarSeccion, cambiarItem, agregarSeccion, borrarSeccion,
-  moverSeccion, duplicarSeccion, agregarItem, borrarItem, numeroDe, MAX_ITEMS,
+  moverSeccion, duplicarSeccion, agregarItem, borrarItem, numeroDe, MAX_ITEMS, variantesDe, seccionesDe, seccionNueva,
 } from '../src/lib/piezas.js'
 import { borradorPresentacion, normalizarPresentacion, pasosPresentacion, agregarHijo, RAIZ } from '../src/lib/presentaciones.js'
 
@@ -154,6 +154,34 @@ test('numeroDe lee lo que se escribe a mano', () => {
   assert.equal(numeroDe('$4,2M'), 4.2)
   assert.equal(numeroDe('$13.460'), 13460)
   assert.equal(numeroDe('sin número'), 0)
+})
+
+test('landing: cada sección arranca con su primer diseño, se puede cambiar y uno inválido vuelve al primero', () => {
+  let p = piezaNueva('landing', { nombre: 'Evoria' })
+  const hero = p.secciones.find((s) => s.tipo === 'hero')
+  assert.equal(hero.variante, 'centrado')
+  assert.equal(hero.etiqueta, 'Evoria')
+  p = cambiarSeccion(p, hero.id, { variante: 'foto' })
+  assert.equal(p.secciones.find((s) => s.id === hero.id).variante, 'foto')
+  p = cambiarSeccion(p, hero.id, { variante: 'cualquiera' })
+  assert.equal(p.secciones.find((s) => s.id === hero.id).variante, 'centrado')
+  // Las piezas sin diseños guardan variante vacía.
+  assert.equal(piezaNueva('email').secciones[0].variante, '')
+  assert.deepEqual(variantesDe('email', 'parrafo'), [])
+})
+
+test('landing: todas las secciones se pueden agregar y arrancan con contenido', () => {
+  for (const { key } of seccionesDe('landing')) {
+    const s = seccionNueva('landing', key, { nombre: 'Evoria' })
+    assert.ok(s, key)
+    assert.ok(s.titulo || s.texto || s.items.length, `${key} no arranca vacía`)
+  }
+  const p = ['numeros', 'logos', 'texto', 'contacto'].reduce((acc, k) => agregarSeccion(acc, k), piezaNueva('landing'))
+  assert.deepEqual(p.secciones.slice(-4).map((s) => s.tipo), ['numeros', 'logos', 'texto', 'contacto'])
+  // Una landing guardada antes de los diseños (sin variante ni etiqueta) se sigue leyendo.
+  const vieja = normalizarPieza({ tipo: 'landing', secciones: [{ id: 'h', tipo: 'hero', titulo: 'Hola' }] })
+  assert.equal(vieja.secciones[0].variante, 'centrado')
+  assert.equal(vieja.secciones[0].etiqueta, '')
 })
 
 /* ───────── En la presentación ───────── */
