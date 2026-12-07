@@ -201,7 +201,10 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const [aviso, setAviso] = useState('')
   const [estudio, setEstudio] = useState(null) // id del cuadro cuya pieza se está editando
   const primera = useRef(true)
-  const p = useMemo(() => normalizarPresentacion(b) || inicial, [b, inicial])
+  // Sólo depende de lo que se edita (b). Si dependiera de `inicial`, cada guardado traía una lista nueva,
+  // eso cambiaba `p` y volvía a guardar: el editor abierto escribía en la base sin parar.
+  const base = useRef(inicial).current
+  const p = useMemo(() => normalizarPresentacion(b) || base, [b, base])
 
   useEffect(() => {
     if (primera.current) { primera.current = false; return undefined }
