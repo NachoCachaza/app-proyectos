@@ -55,7 +55,14 @@ function T({ v, on, as: Tag = 'span', className = '', ph = 'Escribí acá', mult
         if (e.key === 'Escape') { e.currentTarget.textContent = v; e.currentTarget.blur() }
       }}
       onClick={(e) => e.stopPropagation()}
-      onBlur={(e) => { const t = e.currentTarget.innerText.replace(/\n{3,}/g, '\n\n').trim(); if (t !== v) on(t) }}>{v}</Tag>
+      onBlur={(e) => {
+        // innerText respeta text-transform: sin esto, una etiqueta que se ve en MAYÚSCULAS se guardaba así.
+        const el = e.currentTarget
+        el.style.textTransform = 'none'
+        const t = el.innerText.replace(/\n{3,}/g, '\n\n').trim()
+        el.style.textTransform = ''
+        if (t !== v) on(t)
+      }}>{v}</Tag>
   )
 }
 
