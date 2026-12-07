@@ -23,11 +23,16 @@ export const TIPOS_PIEZA = [
 export const SECCIONES = {
   landing: [
     { key: 'hero', label: 'Portada' },
+    { key: 'logos', label: 'Confían en nosotros' },
+    { key: 'numeros', label: 'Números' },
     { key: 'beneficios', label: 'Beneficios' },
+    { key: 'destacado', label: 'Imagen y texto' },
     { key: 'pasos', label: 'Cómo funciona' },
+    { key: 'texto', label: 'Texto / Sobre nosotros' },
     { key: 'testimonio', label: 'Testimonio' },
     { key: 'precios', label: 'Precios' },
     { key: 'faq', label: 'Preguntas frecuentes' },
+    { key: 'contacto', label: 'Contacto' },
     { key: 'cta', label: 'Llamado final' },
   ],
   app: [{ key: 'pantalla', label: 'Pantalla' }],
@@ -48,7 +53,23 @@ export const SECCIONES = {
   ],
 }
 
-export const MAX_SECCIONES = 16
+/*
+ * Diseños de cada sección de la landing (pedido de Nacho, 07/12: "siempre minimalista, que se vea linda y que
+ * se puedan agregar las secciones que el cliente quiera"). El primero es el de arranque. Las demás piezas no
+ * tienen variantes: su sección guarda variante ''.
+ */
+export const VARIANTES = {
+  'landing:hero': [{ key: 'centrado', label: 'Centrado' }, { key: 'partido', label: 'Con imagen al costado' }, { key: 'foto', label: 'Foto de fondo' }],
+  'landing:beneficios': [{ key: 'columnas', label: 'Columnas' }, { key: 'tarjetas', label: 'Tarjetas' }, { key: 'lista', label: 'Lista' }],
+  'landing:pasos': [{ key: 'linea', label: 'En línea' }, { key: 'tarjetas', label: 'Tarjetas' }],
+  'landing:destacado': [{ key: 'izquierda', label: 'Imagen a la izquierda' }, { key: 'derecha', label: 'Imagen a la derecha' }],
+  'landing:testimonio': [{ key: 'simple', label: 'Simple' }, { key: 'color', label: 'Con color' }],
+  'landing:cta': [{ key: 'simple', label: 'Simple' }, { key: 'caja', label: 'Caja de color' }],
+  'landing:numeros': [{ key: 'fila', label: 'En fila' }, { key: 'tarjetas', label: 'Tarjetas' }],
+}
+export const variantesDe = (tipoPieza, tipoSec) => VARIANTES[`${tipoPieza}:${tipoSec}`] || []
+
+export const MAX_SECCIONES = 20
 export const MAX_ITEMS = 8
 
 const clip = (s, n) => (typeof s === 'string' ? s.replace(/[ \t]+/g, ' ').replace(/\r/g, '').trim().slice(0, n) : '')
@@ -73,9 +94,12 @@ function normalizarItem(it) {
 
 function normalizarSeccion(s, tipoPieza) {
   if (!s || typeof s !== 'object' || !seccionesDe(tipoPieza).some((x) => x.key === s.tipo)) return null
+  const vs = variantesDe(tipoPieza, s.tipo)
   return {
     id: idDe(s.id),
     tipo: s.tipo,
+    variante: vs.some((v) => v.key === s.variante) ? s.variante : (vs[0] ? vs[0].key : ''),
+    etiqueta: clip(s.etiqueta, 40),
     titulo: clip(s.titulo, 140),
     texto: clip(s.texto, 700),
     boton: clip(s.boton, 40),
@@ -106,12 +130,17 @@ export function seccionNueva(tipoPieza, tipo, c = {}) {
   const detalle = c.detalle || ''
   const s = (x) => normalizarSeccion({ items: [], titulo: '', texto: '', boton: '', imagen: '', ...x, tipo }, tipoPieza)
   switch (`${tipoPieza}:${tipo}`) {
-    case 'landing:hero': return s({ titulo: titulo || `Todo lo que ${nombre} necesita, en un solo lugar`, texto: detalle || 'Contá en una línea qué gana tu cliente. Clic para editar.', boton: 'Quiero empezar' })
-    case 'landing:beneficios': return s({ titulo: 'Por qué elegirnos', items: [it('Más rápido', 'Lo que hoy lleva horas, en minutos.'), it('Todo ordenado', 'Un solo lugar para ver todo.'), it('Sin errores', 'Se acabaron las planillas a mano.')] })
-    case 'landing:pasos': return s({ titulo: 'Cómo funciona', items: [it('Elegís', 'Lo que necesitás, en dos clics.'), it('Confirmás', 'Pagás online, seguro.'), it('Listo', 'Te llega todo al instante.')] })
+    case 'landing:hero': return s({ etiqueta: nombre, titulo: titulo || `Todo lo que ${nombre} necesita, en un solo lugar`, texto: detalle || 'Contá en una línea qué gana tu cliente. Clic para editar.', boton: 'Quiero empezar' })
+    case 'landing:logos': return s({ titulo: 'Confían en nosotros', items: [it('Northwind'), it('Acme'), it('Globex'), it('Initech'), it('Umbrella')] })
+    case 'landing:numeros': return s({ items: [it('clientes activos', '', '+500'), it('de satisfacción', '', '98%'), it('de respuesta promedio', '', '2 min'), it('años de experiencia', '', '10')] })
+    case 'landing:beneficios': return s({ etiqueta: 'Beneficios', titulo: 'Por qué elegirnos', items: [it('Más rápido', 'Lo que hoy lleva horas, en minutos.'), it('Todo ordenado', 'Un solo lugar para ver todo.'), it('Sin errores', 'Se acabaron las planillas a mano.')] })
+    case 'landing:destacado': return s({ etiqueta: 'Cómo te ayuda', titulo: 'Todo en un solo lugar', texto: 'Contá acá lo más importante del producto, con una imagen que lo muestre.', boton: 'Ver más', items: [it('Fácil de usar desde el primer día'), it('Funciona en el celular y la compu'), it('Soporte cuando lo necesites')] })
+    case 'landing:pasos': return s({ etiqueta: 'Cómo funciona', titulo: 'Empezar es simple', items: [it('Elegís', 'Lo que necesitás, en dos clics.'), it('Confirmás', 'Pagás online, seguro.'), it('Listo', 'Te llega todo al instante.')] })
+    case 'landing:texto': return s({ etiqueta: 'Sobre nosotros', titulo: `En ${nombre} creemos que las cosas simples son las que mejor funcionan.`, texto: 'Contá la historia, la misión o lo que hace distinto al negocio, en dos o tres líneas.' })
     case 'landing:testimonio': return s({ texto: '“Desde que lo usamos, no volvimos a perder un cliente por demorar en responder.”', titulo: 'María G.', boton: 'Cliente desde 2025' })
-    case 'landing:precios': return s({ titulo: 'Planes', items: [it('Básico', 'Para arrancar', '$29'), it('Pro', 'El más elegido', '$59'), it('Empresa', 'Todo incluido', '$99')], boton: 'Elegir plan' })
-    case 'landing:faq': return s({ titulo: 'Preguntas frecuentes', items: [it('¿Cuánto tarda?', 'Lo tenés funcionando en pocos días.'), it('¿Necesito saber de tecnología?', 'No. Está pensado para usarlo sin ayuda.'), it('¿Puedo cancelar?', 'Cuando quieras, sin letra chica.')] })
+    case 'landing:precios': return s({ etiqueta: 'Precios', titulo: 'Planes', items: [it('Básico', 'Para arrancar', '$29'), it('Pro', 'El más elegido', '$59'), it('Empresa', 'Todo incluido', '$99')], boton: 'Elegir plan' })
+    case 'landing:faq': return s({ etiqueta: 'FAQ', titulo: 'Preguntas frecuentes', items: [it('¿Cuánto tarda?', 'Lo tenés funcionando en pocos días.'), it('¿Necesito saber de tecnología?', 'No. Está pensado para usarlo sin ayuda.'), it('¿Puedo cancelar?', 'Cuando quieras, sin letra chica.')] })
+    case 'landing:contacto': return s({ etiqueta: 'Contacto', titulo: 'Hablemos', texto: 'Escribinos y te respondemos en el día.', boton: 'Enviar', items: [it('WhatsApp', '+54 9 11 0000-0000'), it('Email', 'hola@tumarca.com'), it('Dirección', 'Buenos Aires, Argentina')] })
     case 'landing:cta': return s({ titulo: '¿Arrancamos?', texto: 'Dejá tus datos y te escribimos hoy mismo.', boton: 'Hablar con nosotros' })
     case 'app:pantalla': return s({ titulo: titulo || 'Inicio', texto: detalle || `Hola 👋 Esto es lo de hoy en ${nombre}`, boton: 'Nuevo', items: [it('Pedido #1042', 'Juan Pérez · hace 5 min', '$12.400'), it('Pedido #1041', 'Ana López · hace 20 min', '$8.900'), it('Pedido #1040', 'Carlos Ruiz · hace 1 h', '$21.000')] })
     case 'dashboard:kpis': return s({ titulo: 'Este mes', items: [it('Ventas', '+18% vs. mes pasado', '$4,2M'), it('Pedidos', '+9%', '312'), it('Ticket promedio', '+6%', '$13.460'), it('Clientes nuevos', '+24%', '58')] })
@@ -128,7 +157,7 @@ export function seccionNueva(tipoPieza, tipo, c = {}) {
 }
 
 const ARRANQUE = {
-  landing: ['hero', 'beneficios', 'pasos', 'testimonio', 'precios', 'cta'],
+  landing: ['hero', 'logos', 'beneficios', 'destacado', 'pasos', 'testimonio', 'precios', 'cta'],
   app: ['pantalla'],
   dashboard: ['kpis', 'grafico', 'tabla'],
   email: ['encabezado', 'parrafo', 'lista', 'boton'],
