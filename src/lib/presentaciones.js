@@ -9,12 +9,14 @@
  * mezcla con las notas comunes): no hace falta tocar la base. Puro y sin React: lo usan la pantalla
  * Presentaciones y tests/presentaciones.test.js.
  *
- * El árbol es una lista plana `nodos` ({ id, padre, titulo, detalle, imagen, reverso, efecto, estilo, x, y });
+ * El árbol es una lista plana `nodos` ({ id, padre, titulo, detalle, imagen, reverso, demo, pieza, efecto, estilo, x, y });
+ * `pieza` es la landing / app / dashboard / mail / WhatsApp que se muestra en vivo (src/lib/piezas.js).
  * la raíz tiene id 'raiz' y es el objetivo. x/y es la esquina de arriba a la izquierda del cuadro, en px del
  * lienzo. Las presentaciones de la primera versión (ramas[].comos[]) se pasan a nodos al leerlas.
  */
 
 import { idNuevo, mapaVisible, normalizarPropuesta, normalizarTrabajo } from './fase2.js'
+import { normalizarPieza } from './piezas.js'
 
 export const RONDAS_PRESENTACION = [
   { key: 'fase2', label: 'Fase 2' },
@@ -89,6 +91,7 @@ function normalizarNodo(n) {
     imagen: imagenValida(n.imagen),
     reverso: largo(n.reverso, 280),
     demo: demoValida(n.demo),
+    pieza: normalizarPieza(n.pieza),
     efecto: EFECTOS.some((e) => e.key === n.efecto) ? n.efecto : 'aparecer',
     estilo: ESTILOS.includes(n.estilo) ? n.estilo : 'normal',
     x: num(n.x),
@@ -367,7 +370,8 @@ export function layoutArbol(p) {
  * todo), `marca` (el que se resalta), `girados` (los que ya se dieron vuelta) y `nodo` (de quién habla).
  * De la raíz para afuera y en orden: un cuadro con hijos aparece solo y después sus hijos; los hermanos que
  * son hojas (sin reverso ni demo) aparecen juntos; un cuadro con reverso suma un paso para darse vuelta y
- * uno con demo, un paso que abre la demo en vivo en una ventana de navegador.
+ * uno con demo, un paso que abre la demo en vivo en una ventana de navegador; uno con pieza, un paso que la
+ * muestra (con la marca del cliente) para usarla en vivo.
  */
 export function pasosPresentacion(p) {
   const nodos = p.nodos
@@ -379,11 +383,12 @@ export function pasosPresentacion(p) {
   empuje({ tipo: 'objetivo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
   const raiz = nodos.find((n) => n.id === RAIZ)
   if (raiz.reverso) { girados.push(RAIZ); empuje({ tipo: 'girar', foco: [RAIZ], marca: RAIZ, nodo: RAIZ }) }
+  if (raiz.pieza) empuje({ tipo: 'pieza', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
   if (raiz.demo) empuje({ tipo: 'demo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
   const recorrer = (padre) => {
     const hijos = hijosDe(nodos, padre.id)
     if (!hijos.length) return
-    const juntos = hijos.length > 1 && padre.id !== RAIZ && hijos.every((h) => !hijosDe(nodos, h.id).length && !h.reverso && !h.demo)
+    const juntos = hijos.length > 1 && padre.id !== RAIZ && hijos.every((h) => !hijosDe(nodos, h.id).length && !h.reverso && !h.demo && !h.pieza)
     if (juntos) {
       vistos.push(...hijos.map((h) => h.id))
       empuje({ tipo: 'grupo', foco: [padre.id, ...hijos.map((h) => h.id)], marca: padre.id, nodo: padre.id })
@@ -393,6 +398,7 @@ export function pasosPresentacion(p) {
       vistos.push(h.id)
       empuje({ tipo: 'nodo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
       if (h.reverso) { girados.push(h.id); empuje({ tipo: 'girar', foco: [padre.id, h.id], marca: h.id, nodo: h.id }) }
+      if (h.pieza) empuje({ tipo: 'pieza', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
       if (h.demo) empuje({ tipo: 'demo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
       recorrer(h)
     }

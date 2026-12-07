@@ -9,6 +9,7 @@
  * Al modelo no viajan mails, teléfonos, links con token, claves ni contraseñas (limpiarTexto).
  */
 
+import { normalizarNotaMarca } from './marca.js'
 import { isDev } from './visibility.js'
 
 /*
@@ -341,6 +342,8 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
       const { id: _i, projectId: _p, kind: _k, at: _a, by: _b, updatedAt: _u, deletedAt: _d, ...resto } = e
       return { ...resto, ...base, text: '', tipo: 'presentacion' }
     }
+    // Marca del proyecto para las piezas visuales (src/lib/marca.js).
+    if (e.tipo === 'marca') return normalizarNotaMarca(e, base)
     if (e.tipo === 'proximo') {
       const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
       const t = clip(e.text, 300)

@@ -140,6 +140,7 @@ const NodoTarjeta = memo(function NodoTarjeta({ id, data, selected }) {
           {n.imagen ? <button type="button" onClick={() => cambiar({ imagen: '' })} title="Sacar la imagen">✕</button> : null}
           <span className="sep" />
           <button type="button" aria-pressed={volteado} onClick={() => setVolteado((v) => !v)} title="Ver y escribir el reverso">↻ Reverso</button>
+          <button type="button" aria-pressed={!!n.pieza} onClick={() => x.abrirPieza(id)} title="Armar la landing, la app, el dashboard, el mail o el WhatsApp para mostrar en vivo, con la marca del cliente">◆ Pieza</button>
           <button type="button" aria-pressed={!!n.demo} onClick={() => setPop(pop === 'demo' ? null : 'demo')} title="Mostrar una página en vivo al presentar">▶ Demo</button>
           <select value={n.efecto} onChange={(e) => cambiar({ efecto: e.target.value })} title="Cómo entra al presentar">
             {EFECTOS.map((e) => <option key={e.key} value={e.key}>✦ {e.label}</option>)}

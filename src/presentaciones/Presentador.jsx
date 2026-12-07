@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { RAIZ, RONDAS_PRESENTACION, hijosDe, layoutArbol, pasosPresentacion, camara, curva } from '../lib/presentaciones.js'
 import { Tarjeta, CSS_TARJETA, SF, AZUL, TINTA } from './Tarjeta.jsx'
+import Pieza from './Pieza.jsx'
 import { useImagen } from './imagenes.js'
 
 /*
@@ -83,6 +84,7 @@ const CSS = `
 .pzs-nav-url b{font-weight:600;color:${TINTA}}
 .pzs-nav-abrir{flex:none;height:30px;padding:0 12px;border-radius:9px;border:0;background:${AZUL};color:#fff;font:600 12.5px/1 ${SF};cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .pzs-nav iframe{flex:1;width:100%;border:0;background:#fff}
+.pzs-pz{position:absolute;inset:7vh 5vw 10vh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);z-index:3;pointer-events:auto;cursor:auto}
 @keyframes pzs-flujo{to{stroke-dashoffset:-40}}
 .pzs-flujo{animation:pzs-flujo 1.2s linear infinite}
 @media (prefers-reduced-motion:reduce){.pzs-flujo{animation:none}}
@@ -268,7 +270,18 @@ function Demo({ nodo }) {
   )
 }
 
-export default function Presentador({ p, cliente, logo, onSalir }) {
+/* La pieza del cuadro (landing, app, dashboard, mail, WhatsApp) con la marca del cliente, para usarla en vivo. */
+function PiezaEnVivo({ nodo, marca, logo }) {
+  return (
+    <motion.div className="pzs-pz" onClick={(e) => e.stopPropagation()}
+      initial={{ opacity: 0, scale: 0.6, y: 120, rotateX: 18 }} animate={{ opacity: 1, scale: 1, y: 0, rotateX: 0 }} exit={{ opacity: 0, scale: 0.9, y: 60 }}
+      transition={{ type: 'spring', stiffness: 90, damping: 16 }} style={{ transformPerspective: 1400 }}>
+      <Pieza pieza={nodo.pieza} marca={marca} logo={logo} />
+    </motion.div>
+  )
+}
+
+export default function Presentador({ p, cliente, logo, marca, onSalir }) {
   const ref = useRef(null)
   const { w, h } = useTamano(ref)
   const nodos = useMemo(() => layoutArbol(p), [p])
@@ -286,6 +299,7 @@ export default function Presentador({ p, cliente, logo, onSalir }) {
     let entro = false
     if (el && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().then(() => { entro = true }).catch(() => {})
     const tecla = (e) => {
+      if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return
       if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); ir(1) }
       else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); ir(-1) }
       else if (e.key === 'Home') setI(0)
@@ -308,11 +322,12 @@ export default function Presentador({ p, cliente, logo, onSalir }) {
   // Con leyenda (abajo a la izquierda) se encuadra en la parte de arriba: las ramas de los dos lados quedan centradas.
   const c = camara(nodos, paso.foco, w, correr ? h * 0.72 : h, { margen: 100, max: paso.tipo === 'objetivo' ? 1.45 : 1.2 })
   const cam = portada ? { x: c.x, y: c.y + h * 0.12, s: c.s * 0.7 } : c
-  const tapado = paso.tipo === 'valor' || paso.tipo === 'demo'
+  const tapado = paso.tipo === 'valor' || paso.tipo === 'demo' || paso.tipo === 'pieza'
+  const nodoPieza = paso.tipo === 'pieza' ? nodos.find((n) => n.id === paso.nodo && n.pieza) : null
   const nodoDemo = paso.tipo === 'demo' ? nodos.find((n) => n.id === paso.nodo) : null
 
   return (
-    <div ref={ref} className="pzs" role="dialog" aria-label={`Presentación: ${p.titulo}`} onClick={(e) => { if (!e.target.closest('button,a,.pzs-nav,.pzs-valor')) ir(1) }}>
+    <div ref={ref} className="pzs" role="dialog" aria-label={`Presentación: ${p.titulo}`} onClick={(e) => { if (!e.target.closest('button,a,.pzs-nav,.pzs-pz,.pzs-valor')) ir(1) }}>
       <style>{CSS + CSS_TARJETA}</style>
       <motion.div className="pzs-grilla" animate={{ x: (cam.x % 34) - 17, y: (cam.y % 34) - 17 }} transition={{ duration: reducir ? 0 : 1.3, ease }} />
       {w ? (
@@ -345,6 +360,7 @@ export default function Presentador({ p, cliente, logo, onSalir }) {
       </div>
 
       <AnimatePresence>{nodoDemo ? <Demo key={`demo-${nodoDemo.id}`} nodo={nodoDemo} /> : null}</AnimatePresence>
+      <AnimatePresence>{nodoPieza ? <PiezaEnVivo key={`pieza-${nodoPieza.id}`} nodo={nodoPieza} marca={marca} logo={logo} /> : null}</AnimatePresence>
       <AnimatePresence>{conLeyenda ? <Leyenda key={i} paso={paso} nodos={nodos} /> : null}</AnimatePresence>
 
       <div className="pzs-ui">

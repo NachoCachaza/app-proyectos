@@ -14,6 +14,9 @@ import {
 import Lienzo from './Lienzo.jsx'
 import Presentador, { Vista } from './Presentador.jsx'
 import { procesarImagen, subirImagen } from './imagenes.js'
+import Estudio from './Estudio.jsx'
+import { piezaNueva } from '../lib/piezas.js'
+import { marcaDe, notaMarca, notaMarcaParaGuardar } from '../lib/marca.js'
 
 /*
  * Presentaciones (menú, debajo de Fase 2). La lista por cliente; el editor es un lienzo tipo Miro (Lienzo.jsx)
@@ -196,6 +199,7 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const [seleccion, setSeleccion] = useState(RAIZ)
   const [panel, setPanel] = useState(true)
   const [aviso, setAviso] = useState('')
+  const [estudio, setEstudio] = useState(null) // id del cuadro cuya pieza se está editando
   const primera = useRef(true)
   const p = useMemo(() => normalizarPresentacion(b) || inicial, [b, inicial])
 
@@ -222,6 +226,14 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const sug = useMemo(() => sugerenciasPresentacion({ items, projectId: pid, reuniones: pid ? reunionesYSemillas(items, pid, ronda).reuniones : [], demos }), [items, pid, ronda, demos])
   const usados = useMemo(() => new Set(p.nodos.map((n) => norm(n.titulo))), [p.nodos])
   const logo = logoDe(project)
+  const notaM = useMemo(() => notaMarca(items, pid, p.ronda), [items, pid, p.ronda])
+  const marca = useMemo(() => marcaDe(items, pid, p.ronda, project), [items, pid, p.ronda, project])
+  const guardarMarca = useCallback((m) => {
+    if (!puede || !pid) return
+    const nota = notaMarcaParaGuardar({ actual: notaM, projectId: pid, ronda: p.ronda, marca: m, by: myId || null, id: idNuevo() })
+    if (notaM && nota.id === notaM.id) store.patch(notaM.id, () => nota)
+    else store.create(nota)
+  }, [puede, pid, notaM, p.ronda, myId, store])
 
   // Las acciones del lienzo: estables y siempre sobre el último árbol.
   const acciones = useMemo(() => {
@@ -241,6 +253,7 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
         })
         return id
       },
+      abrirPieza: (id) => setEstudio(id),
       subirImagen: async (id, file) => {
         try {
           setAviso('Subiendo la imagen…')
@@ -253,6 +266,12 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   }, [supabase, pid])
 
   const elegido = p.nodos.find((n) => n.id === seleccion) || null
+  // Al abrir el Estudio en un cuadro sin pieza, arranca con una landing armada con su título y detalle.
+  const nodoEstudio = estudio ? p.nodos.find((n) => n.id === estudio) || null : null
+  const cerrarEstudio = useCallback(() => setEstudio(null), [])
+  useEffect(() => {
+    if (nodoEstudio && !nodoEstudio.pieza && puede) acciones.cambiar(nodoEstudio.id, { pieza: piezaNueva('landing', { titulo: nodoEstudio.titulo, detalle: nodoEstudio.detalle, nombre: marca.nombre }) })
+  }, [estudio]) // eslint-disable-line react-hooks/exhaustive-deps
   const colgar = (s) => { if (!puede) return; const id = acciones.colgar(s, elegido ? elegido.id : RAIZ); setSeleccion(id); document.querySelector('.lz')?.focus({ preventScroll: true }) }
   const usarObjetivo = (o) => acciones.cambiar(RAIZ, { titulo: o })
 
@@ -272,6 +291,12 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
         <Lienzo p={p} acciones={acciones} seleccion={seleccion} setSeleccion={setSeleccion} puede={puede} logo={logo} />
       </div>
       {aviso ? <div className="pze-aviso" role="status">{aviso}</div> : null}
+      {nodoEstudio ? (
+        <Estudio nodo={nodoEstudio} marca={marca} guardada={!!notaM} cliente={project ? project.client || project.name : 'el cliente'} rondaLabel={rondaLabel(p.ronda)}
+          logo={logo} puede={puede} onMarca={guardarMarca} onCerrar={cerrarEstudio}
+          onPieza={(pz) => acciones.cambiar(nodoEstudio.id, { pieza: pz })}
+          subir={async (file) => subirImagen(supabase, pid, await procesarImagen(file))} />
+      ) : null}
     </div>
   )
 }
@@ -315,7 +340,7 @@ export default function Presentaciones() {
   }
   const actual = abierta ? lista.find((x) => x.id === abierta) : null
   const proyVivo = enVivo ? porId.get(enVivo.projectId) : null
-  const escenario = enVivo ? createPortal(<Presentador p={enVivo} cliente={nombre(proyVivo)} logo={logoDe(proyVivo)} onSalir={cerrar} />, document.body) : null
+  const escenario = enVivo ? createPortal(<Presentador p={enVivo} cliente={nombre(proyVivo)} logo={logoDe(proyVivo)} marca={marcaDe(items, enVivo.projectId, enVivo.ronda, proyVivo)} onSalir={cerrar} />, document.body) : null
 
   if (actual) {
     const project = porId.get(actual.projectId)

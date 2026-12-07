@@ -1,0 +1,723 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useImagen } from './imagenes.js'
+import { varsMarca, fuentesGoogle } from '../lib/marca.js'
+import { tipoPieza, labelSeccion, numeroDe, MAX_ITEMS } from '../lib/piezas.js'
+
+/*
+ * Dibuja una pieza (landing, app, dashboard, mail o WhatsApp) con la marca del cliente, dentro de su marco
+ * (navegador, celular o ventana de mail). La misma pieza sirve para dos cosas:
+ *   - en el Estudio (edicion != null): cada texto se edita con un clic, las imágenes se cambian tocándolas y
+ *     cada sección tiene su barrita para moverla, duplicarla o borrarla;
+ *   - al presentar: se usa en vivo (la landing scrollea y sus botones llevan a las secciones, la app cambia
+ *     de pantalla, el dashboard anima sus barras, el WhatsApp escribe solo).
+ * Los colores, las fuentes y las esquinas salen de las variables de src/lib/marca.js (varsMarca).
+ */
+
+const Ed = createContext(null)
+const useEd = () => useContext(Ed) || { editar: false }
+
+/* ───────────────────────── Fuentes de la marca ───────────────────────── */
+
+const cargadas = new Set()
+export function useFuentes(marca) {
+  const familias = fuentesGoogle(marca).join('|')
+  useEffect(() => {
+    for (const f of familias ? familias.split('|') : []) {
+      if (cargadas.has(f)) continue
+      cargadas.add(f)
+      const l = document.createElement('link')
+      l.rel = 'stylesheet'
+      l.href = `https://fonts.googleapis.com/css2?family=${f}&display=swap`
+      document.head.appendChild(l)
+    }
+  }, [familias])
+}
+
+/** Lleva una sección a la vista moviendo sólo el marco de la pieza (scrollIntoView movía también la presentación). */
+export function scrollDentro(el, margen = 64) {
+  const sc = el && el.closest('.pc-nav-in, .pc-app-pant')
+  if (!sc) return
+  const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - margen
+  sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+}
+
+/* ───────────────────────── Piezas chicas: texto e imagen editables ───────────────────────── */
+
+/** Un texto: en el Estudio se edita en el lugar (Enter confirma; en los largos, Shift+Enter baja de línea). */
+function T({ v, on, as: Tag = 'span', className = '', ph = 'Escribí acá', multi = false }) {
+  const ed = useEd()
+  if (!ed.editar || !on) return v ? <Tag className={className}>{v}</Tag> : null
+  return (
+    <Tag key={v} className={`${className} pc-ed`} contentEditable="plaintext-only" suppressContentEditableWarning data-ph={ph} spellCheck
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter' && (!multi || !e.shiftKey)) { e.preventDefault(); e.currentTarget.blur() }
+        if (e.key === 'Escape') { e.currentTarget.textContent = v; e.currentTarget.blur() }
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => { const t = e.currentTarget.innerText.replace(/\n{3,}/g, '\n\n').trim(); if (t !== v) on(t) }}>{v}</Tag>
+  )
+}
+
+function Img({ s, className = '', vacio = true }) {
+  const ed = useEd()
+  const url = useImagen(s.imagen)
+  const ref = useRef(null)
+  if (!ed.editar) return url ? <div className={`pc-img ${className}`} style={{ backgroundImage: `url("${url}")` }} /> : null
+  if (!url && !vacio) return null
+  return (
+    <div className={`pc-img ${className}${url ? '' : ' pc-img-vacia'}`} style={url ? { backgroundImage: `url("${url}")` } : undefined}
+      role="button" tabIndex={0} title={url ? 'Cambiar la imagen' : 'Poner una imagen'} onClick={(e) => { e.stopPropagation(); ref.current?.click() }}>
+      {url ? null : <span>＋ Imagen</span>}
+      {url ? <button type="button" className="pc-img-x" onClick={(e) => { e.stopPropagation(); ed.seccion(s.id, { imagen: '' }) }} aria-label="Sacar la imagen">✕</button> : null}
+      <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ed.subirImagen(s.id, f) }} />
+    </div>
+  )
+}
+
+/** Un item de una lista, con su ✕ en el Estudio. */
+function Item({ s, x, className = '', children, onClick }) {
+  const ed = useEd()
+  return (
+    <div className={`${className} pc-item`} onClick={onClick}>
+      {children}
+      {ed.editar && s.items.length > 1 ? <button type="button" className="pc-item-x" onClick={(e) => { e.stopPropagation(); ed.borrarItem(s.id, x.id) }} aria-label="Sacar">✕</button> : null}
+    </div>
+  )
+}
+function MasItem({ s, texto = '＋ Agregar' }) {
+  const ed = useEd()
+  if (!ed.editar || s.items.length >= MAX_ITEMS) return null
+  return <button type="button" className="pc-mas" onClick={(e) => { e.stopPropagation(); ed.agregarItem(s.id) }}>{texto}</button>
+}
+
+/** Cada sección: en el Estudio se marca al pasar y trae su barra (mover, duplicar, borrar). */
+function Sec({ s, tipo, className = '', children }) {
+  const ed = useEd()
+  if (!ed.editar) return <section className={className} data-sec={s.id} data-tipo={s.tipo}>{children}</section>
+  const sel = ed.sel === s.id
+  return (
+    <section className={`${className} pc-sec${sel ? ' sel' : ''}`} data-sec={s.id} data-tipo={s.tipo} onClick={() => ed.setSel(s.id)}>
+      <div className="pc-sec-barra" onClick={(e) => e.stopPropagation()}>
+        <b>{labelSeccion(tipo, s.tipo)}</b>
+        <button type="button" onClick={() => ed.mover(s.id, -1)} title="Subir">↑</button>
+        <button type="button" onClick={() => ed.mover(s.id, 1)} title="Bajar">↓</button>
+        <button type="button" onClick={() => ed.duplicar(s.id)} title="Duplicar">⧉</button>
+        <button type="button" onClick={() => ed.borrar(s.id)} title="Borrar la sección" className="dan">🗑</button>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Logo({ logo, nombre, className = '' }) {
+  const url = useImagen(logo)
+  return url ? <img className={`pc-logo ${className}`} src={url} alt={nombre || ''} /> : <b className={`pc-logo-t ${className}`}>{nombre || 'Tu marca'}</b>
+}
+
+/* Avisito que aparece al tocar un botón al presentar ("así funcionaría"). */
+function useToque() {
+  const [t, setT] = useState('')
+  useEffect(() => { if (!t) return undefined; const k = setTimeout(() => setT(''), 1800); return () => clearTimeout(k) }, [t])
+  return [t ? <div className="pc-toque" key={t}>{t}</div> : null, setT]
+}
+
+/* ───────────────────────── Landing ───────────────────────── */
+
+function Landing({ p, marca, logo }) {
+  const ed = useEd()
+  const ref = useRef(null)
+  const [abierta, setAbierta] = useState(null)
+  const [aviso, tocar] = useToque()
+  const ir = (tipo) => {
+    const el = ref.current?.querySelector(`[data-tipo="${tipo}"]`) || ref.current?.querySelector('[data-tipo="cta"]') || ref.current?.querySelector('[data-tipo="precios"]')
+    scrollDentro(el)
+  }
+  const boton = (destino) => (ed.editar ? undefined : () => (destino ? ir(destino) : tocar('✓ ¡Listo! Te escribimos hoy')))
+  const links = p.secciones.filter((s) => ['beneficios', 'pasos', 'precios', 'faq'].includes(s.tipo)).slice(0, 4)
+  return (
+    <div className="pc-landing" ref={ref}>
+      <header className="pc-l-nav">
+        <Logo logo={logo} nombre={marca.nombre} />
+        <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
+        <button type="button" className="pc-btn" onClick={boton('cta')}>{(p.secciones.find((s) => s.tipo === 'cta') || {}).boton || 'Empezar'}</button>
+      </header>
+      {p.secciones.map((s) => {
+        const set = (c) => ed.seccion(s.id, c)
+        const setI = (x) => (c) => ed.item(s.id, x.id, c)
+        if (s.tipo === 'hero') {
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className={`pc-l-hero${s.imagen || ed.editar ? ' con-img' : ''}`}>
+              <div className="pc-l-hero-txt">
+                <T as="h1" v={s.titulo} on={(v) => set({ titulo: v })} ph="El título grande" multi />
+                <T as="p" v={s.texto} on={(v) => set({ texto: v })} ph="Una línea que explica qué gana el cliente" multi />
+                {s.boton || ed.editar ? <button type="button" className="pc-btn grande" onClick={boton('precios')}><T v={s.boton} on={(v) => set({ boton: v })} ph="Texto del botón" /></button> : null}
+              </div>
+              <Img s={s} className="pc-l-hero-img" />
+            </Sec>
+          )
+        }
+        if (s.tipo === 'beneficios' || s.tipo === 'pasos') {
+          const pasos = s.tipo === 'pasos'
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className={`pc-l-bloque${pasos ? ' pc-l-pasos' : ''}`}>
+              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título de la sección" />
+              <T as="p" className="pc-l-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada (opcional)" multi />
+              <div className="pc-l-grid">
+                {s.items.map((x, i) => (
+                  <Item key={x.id} s={s} x={x} className="pc-l-card">
+                    <span className="pc-l-num">{pasos ? i + 1 : ['✦', '◆', '●', '▲', '■', '★', '✚', '◎'][i % 8]}</span>
+                    <T as="h3" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Título" />
+                    <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Detalle" multi />
+                  </Item>
+                ))}
+                <MasItem s={s} />
+              </div>
+              <Img s={s} className="pc-l-banda" vacio={false} />
+            </Sec>
+          )
+        }
+        if (s.tipo === 'testimonio') {
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className="pc-l-testi">
+              <T as="blockquote" v={s.texto} on={(v) => set({ texto: v })} ph="“Lo que dijo el cliente”" multi />
+              <div className="pc-l-autor">
+                <Img s={s} className="pc-l-avatar" />
+                <span><T as="b" v={s.titulo} on={(v) => set({ titulo: v })} ph="Nombre" /><T as="small" v={s.boton} on={(v) => set({ boton: v })} ph="Cargo o empresa" /></span>
+              </div>
+            </Sec>
+          )
+        }
+        if (s.tipo === 'precios') {
+          const medio = Math.floor((s.items.length - 1) / 2)
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque">
+              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Planes" />
+              <T as="p" className="pc-l-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada (opcional)" multi />
+              <div className="pc-l-grid">
+                {s.items.map((x, i) => (
+                  <Item key={x.id} s={s} x={x} className={`pc-l-plan${i === medio && s.items.length > 2 ? ' top' : ''}`}>
+                    <T as="h3" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Plan" />
+                    <T as="strong" v={x.valor} on={(v) => setI(x)({ valor: v })} ph="$0" />
+                    <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Para quién es" multi />
+                    {s.boton || ed.editar ? <button type="button" className="pc-btn" onClick={boton()}>{ed.editar && i === 0 ? <T v={s.boton} on={(v) => set({ boton: v })} ph="Botón" /> : s.boton}</button> : null}
+                  </Item>
+                ))}
+                <MasItem s={s} texto="＋ Plan" />
+              </div>
+            </Sec>
+          )
+        }
+        if (s.tipo === 'faq') {
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className="pc-l-bloque pc-l-faq">
+              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Preguntas frecuentes" />
+              {s.items.map((x) => {
+                const open = ed.editar || abierta === x.id
+                return (
+                  <Item key={x.id} s={s} x={x} className={`pc-l-q${open ? ' open' : ''}`} onClick={() => !ed.editar && setAbierta(open ? null : x.id)}>
+                    <div className="pc-l-q-h"><T as="b" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Pregunta" /><span>{open ? '−' : '+'}</span></div>
+                    {open ? <T as="p" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Respuesta" multi /> : null}
+                  </Item>
+                )
+              })}
+              <MasItem s={s} texto="＋ Pregunta" />
+            </Sec>
+          )
+        }
+        if (s.tipo === 'cta') {
+          return (
+            <Sec key={s.id} s={s} tipo="landing" className="pc-l-cta">
+              <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="¿Arrancamos?" multi />
+              <T as="p" v={s.texto} on={(v) => set({ texto: v })} ph="Una línea para empujar" multi />
+              <div className="pc-l-form">
+                <span className="pc-l-input">tu@email.com</span>
+                <button type="button" className="pc-btn invertido" onClick={boton()}><T v={s.boton} on={(v) => set({ boton: v })} ph="Botón" /></button>
+              </div>
+            </Sec>
+          )
+        }
+        return null
+      })}
+      <footer className="pc-l-pie"><Logo logo={logo} nombre={marca.nombre} /><small>© {new Date().getFullYear()} {marca.nombre}</small></footer>
+      {aviso}
+    </div>
+  )
+}
+
+/* ───────────────────────── App (celular) ───────────────────────── */
+
+function App({ p, marca, logo }) {
+  const ed = useEd()
+  const [i, setI] = useState(0)
+  const [toca, setToca] = useState(null)
+  const [aviso, tocar] = useToque()
+  const pantallas = p.secciones
+  // En el Estudio, la pantalla que se ve es la elegida en el panel.
+  useEffect(() => { if (ed.editar && ed.sel) { const k = pantallas.findIndex((s) => s.id === ed.sel); if (k >= 0) setI(k) } }, [ed.editar, ed.sel, pantallas])
+  const s = pantallas[Math.min(i, pantallas.length - 1)]
+  if (!s) return <div className="pc-app"><p className="pc-nada">Sin pantallas</p></div>
+  const set = (c) => ed.seccion(s.id, c)
+  return (
+    <div className="pc-app">
+      <div className="pc-app-top">
+        <Logo logo={logo} nombre={(p.titulo || marca.nombre || '?').charAt(0)} className="chico" />
+        <T as="b" v={p.titulo} on={ed.editar ? (v) => ed.pieza({ titulo: v }) : null} ph="Nombre de la app" />
+      </div>
+      <Sec s={s} tipo="app" className="pc-app-pant">
+        <T as="h1" v={s.titulo} on={(v) => set({ titulo: v })} ph="Pantalla" />
+        <T as="p" className="pc-app-sub" v={s.texto} on={(v) => set({ texto: v })} ph="Bajada" multi />
+        <Img s={s} className="pc-app-img" vacio={false} />
+        <div className="pc-app-lista">
+          {s.items.map((x) => (
+            <Item key={x.id} s={s} x={x} className={`pc-app-fila${toca === x.id ? ' on' : ''}`} onClick={() => !ed.editar && setToca(toca === x.id ? null : x.id)}>
+              <span className="pc-app-av">{(x.titulo || '?').trim().charAt(0).toUpperCase()}</span>
+              <span className="pc-app-fila-t"><T as="b" v={x.titulo} on={(v) => ed.item(s.id, x.id, { titulo: v })} ph="Título" /><T as="small" v={x.texto} on={(v) => ed.item(s.id, x.id, { texto: v })} ph="Detalle" /></span>
+              <T as="em" v={x.valor} on={(v) => ed.item(s.id, x.id, { valor: v })} ph="Valor" />
+            </Item>
+          ))}
+          <MasItem s={s} />
+        </div>
+      </Sec>
+      {s.boton || ed.editar ? <button type="button" className="pc-app-fab" onClick={ed.editar ? undefined : () => tocar('✓ Listo')}>＋ <T v={s.boton} on={(v) => set({ boton: v })} ph="Acción" /></button> : null}
+      <nav className="pc-app-tabs">
+        {pantallas.slice(0, 5).map((x, k) => (
+          <button type="button" key={x.id} className={k === i ? 'on' : ''} onClick={(e) => { e.stopPropagation(); setI(k); if (ed.editar) ed.setSel(x.id) }}>
+            <span>{['⌂', '◉', '⚙', '★', '☰'][k]}</span>{x.titulo || 'Pantalla'}
+          </button>
+        ))}
+      </nav>
+      {aviso}
+    </div>
+  )
+}
+
+/* ───────────────────────── Dashboard ───────────────────────── */
+
+function Dashboard({ p, marca, logo }) {
+  const ed = useEd()
+  const [listo, setListo] = useState(ed.editar)
+  const [menu, setMenu] = useState(0)
+  useEffect(() => { const t = setTimeout(() => setListo(true), 250); return () => clearTimeout(t) }, [])
+  return (
+    <div className="pc-dash">
+      <aside className="pc-d-side">
+        <Logo logo={logo} nombre={marca.nombre} />
+        {['Resumen', 'Ventas', 'Clientes', 'Reportes'].map((m, k) => <button type="button" key={m} className={k === menu ? 'on' : ''} onClick={() => setMenu(k)}>{m}</button>)}
+      </aside>
+      <main className="pc-d-main">
+        <header className="pc-d-top">
+          <T as="h1" v={p.titulo} on={ed.editar ? (v) => ed.pieza({ titulo: v }) : null} ph="Título del panel" />
+          <span className="pc-d-chip">Últimos 30 días ▾</span>
+        </header>
+        {p.secciones.map((s) => {
+          const set = (c) => ed.seccion(s.id, c)
+          const setI = (x) => (c) => ed.item(s.id, x.id, c)
+          if (s.tipo === 'kpis') {
+            return (
+              <Sec key={s.id} s={s} tipo="dashboard" className="pc-d-bloque">
+                <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título" />
+                <div className="pc-d-kpis">
+                  {s.items.map((x) => (
+                    <Item key={x.id} s={s} x={x} className="pc-d-kpi">
+                      <T as="small" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Métrica" />
+                      <T as="strong" v={x.valor} on={(v) => setI(x)({ valor: v })} ph="0" />
+                      <T as="em" className={/^-/.test(x.texto) ? 'baja' : ''} v={x.texto} on={(v) => setI(x)({ texto: v })} ph="+0%" />
+                    </Item>
+                  ))}
+                  <MasItem s={s} />
+                </div>
+              </Sec>
+            )
+          }
+          if (s.tipo === 'grafico') {
+            const max = Math.max(1, ...s.items.map((x) => numeroDe(x.valor)))
+            return (
+              <Sec key={s.id} s={s} tipo="dashboard" className="pc-d-bloque pc-d-card">
+                <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título del gráfico" />
+                <div className="pc-d-barras">
+                  {s.items.map((x) => (
+                    <Item key={x.id} s={s} x={x} className="pc-d-barra">
+                      <span className="pc-d-val"><T v={x.valor} on={(v) => setI(x)({ valor: v })} ph="0" /></span>
+                      <i style={{ height: listo ? `${Math.max(4, (numeroDe(x.valor) / max) * 100)}%` : '4%' }} />
+                      <T as="small" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Eje" />
+                    </Item>
+                  ))}
+                  <MasItem s={s} texto="＋" />
+                </div>
+              </Sec>
+            )
+          }
+          if (s.tipo === 'tabla') {
+            return (
+              <Sec key={s.id} s={s} tipo="dashboard" className="pc-d-bloque pc-d-card">
+                <T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título de la tabla" />
+                <div className="pc-d-tabla">
+                  {s.items.map((x) => (
+                    <Item key={x.id} s={s} x={x} className="pc-d-fila">
+                      <T as="b" v={x.titulo} on={(v) => setI(x)({ titulo: v })} ph="Nombre" />
+                      <T as="span" v={x.texto} on={(v) => setI(x)({ texto: v })} ph="Detalle" />
+                      <T as="strong" v={x.valor} on={(v) => setI(x)({ valor: v })} ph="Valor" />
+                    </Item>
+                  ))}
+                  <MasItem s={s} texto="＋ Fila" />
+                </div>
+              </Sec>
+            )
+          }
+          return null
+        })}
+      </main>
+    </div>
+  )
+}
+
+/* ───────────────────────── Email ───────────────────────── */
+
+function Email({ p, marca, logo }) {
+  const ed = useEd()
+  const [aviso, tocar] = useToque()
+  return (
+    <div className="pc-mail">
+      <div className="pc-mail-h">
+        <T as="h1" v={p.titulo} on={ed.editar ? (v) => ed.pieza({ titulo: v }) : null} ph="Asunto del mail" />
+        <span className="pc-mail-de"><Logo logo={logo} nombre={(marca.nombre || '?').charAt(0)} className="chico" /><span><b>{marca.nombre || 'Tu marca'}</b><small>para mí · 10:42</small></span></span>
+      </div>
+      <div className="pc-mail-cuerpo">
+        <div className="pc-mail-carta">
+          <div className="pc-mail-marca"><Logo logo={logo} nombre={marca.nombre} /></div>
+          {p.secciones.map((s) => {
+            const set = (c) => ed.seccion(s.id, c)
+            if (s.tipo === 'encabezado') return <Sec key={s.id} s={s} tipo="email" className="pc-mail-enc"><Img s={s} className="pc-mail-img" vacio={false} /><T as="h2" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título" multi /></Sec>
+            if (s.tipo === 'parrafo') return <Sec key={s.id} s={s} tipo="email"><T as="p" className="pc-mail-p" v={s.texto} on={(v) => set({ texto: v })} ph="Texto del mail" multi /></Sec>
+            if (s.tipo === 'lista') {
+              return (
+                <Sec key={s.id} s={s} tipo="email" className="pc-mail-lista">
+                  <T as="h3" v={s.titulo} on={(v) => set({ titulo: v })} ph="Título" />
+                  {s.items.map((x) => (
+                    <Item key={x.id} s={s} x={x} className="pc-mail-fila">
+                      <T as="span" v={x.titulo} on={(v) => ed.item(s.id, x.id, { titulo: v })} ph="Ítem" />
+                      <T as="b" v={x.valor} on={(v) => ed.item(s.id, x.id, { valor: v })} ph="Valor" />
+                    </Item>
+                  ))}
+                  <MasItem s={s} />
+                </Sec>
+              )
+            }
+            if (s.tipo === 'boton') {
+              return (
+                <Sec key={s.id} s={s} tipo="email" className="pc-mail-cta">
+                  <button type="button" className="pc-btn grande" onClick={ed.editar ? undefined : () => tocar('✓ Se abre la página')}><T v={s.boton} on={(v) => set({ boton: v })} ph="Botón" /></button>
+                  <T as="small" v={s.texto} on={(v) => set({ texto: v })} ph="Nota (opcional)" multi />
+                </Sec>
+              )
+            }
+            return null
+          })}
+          <small className="pc-mail-pie">{marca.nombre} · Te llegó este mail porque sos cliente.</small>
+        </div>
+      </div>
+      {aviso}
+    </div>
+  )
+}
+
+/* ───────────────────────── WhatsApp ───────────────────────── */
+
+function Whatsapp({ p, marca, logo }) {
+  const ed = useEd()
+  const total = p.secciones.length
+  const [vistos, setVistos] = useState(ed.editar ? total : 0)
+  const [aviso, tocar] = useToque()
+  const chat = useRef(null)
+  useEffect(() => {
+    if (ed.editar) { setVistos(total); return undefined }
+    if (vistos >= total) return undefined
+    const t = setTimeout(() => setVistos((v) => v + 1), vistos === 0 ? 500 : 1400)
+    return () => clearTimeout(t)
+  }, [vistos, total, ed.editar])
+  useEffect(() => { const el = chat.current; if (el && !ed.editar) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }) }, [vistos, ed.editar])
+  const escribiendo = !ed.editar && vistos < total && p.secciones[vistos]?.tipo === 'negocio'
+  return (
+    <div className="pc-wa">
+      <div className="pc-wa-top">
+        <span className="pc-wa-av"><Logo logo={logo} nombre={(marca.nombre || '?').charAt(0)} className="chico" /></span>
+        <span><T as="b" v={p.titulo} on={ed.editar ? (v) => ed.pieza({ titulo: v }) : null} ph="Nombre del contacto" /><small>{escribiendo ? 'escribiendo…' : 'en línea'}</small></span>
+      </div>
+      <div className="pc-wa-chat" ref={chat}>
+        {p.secciones.slice(0, vistos).map((s, k) => {
+          const mio = s.tipo === 'cliente'
+          return (
+            <Sec key={s.id} s={s} tipo="whatsapp" className={`pc-wa-fila${mio ? ' mio' : ''}`}>
+              <div className="pc-wa-burbuja">
+                <Img s={s} className="pc-wa-img" vacio={false} />
+                <T as="p" v={s.texto} on={(v) => ed.seccion(s.id, { texto: v })} ph="Mensaje" multi />
+                <small>10:{String(40 + k).slice(-2)}{mio ? ' ✓✓' : ''}</small>
+              </div>
+              {!mio && (s.boton || ed.editar) ? (
+                <button type="button" className="pc-wa-rapida" onClick={ed.editar ? undefined : () => tocar('✓ Respuesta enviada')}><T v={s.boton} on={(v) => ed.seccion(s.id, { boton: v })} ph="＋ Botón de respuesta (opcional)" /></button>
+              ) : null}
+            </Sec>
+          )
+        })}
+        {escribiendo ? <div className="pc-wa-fila"><div className="pc-wa-burbuja pc-wa-tipeo"><i /><i /><i /></div></div> : null}
+      </div>
+      <div className="pc-wa-pie"><span>Escribí un mensaje</span><b>➤</b></div>
+      {aviso}
+    </div>
+  )
+}
+
+/* ───────────────────────── Marcos ───────────────────────── */
+
+function Marco({ tipo, marca, children }) {
+  const m = (tipoPieza(tipo) || {}).marco
+  const dominio = `${String(marca.nombre || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '') || 'tumarca'}.com`
+  if (m === 'celular') {
+    return (
+      <div className="pc-cel">
+        <div className="pc-cel-pantalla">
+          <div className="pc-cel-estado"><b>9:41</b><span className="pc-cel-isla" /><span>▮▮▮ ◔</span></div>
+          <div className="pc-cel-in">{children}</div>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="pc-nav">
+      <div className="pc-nav-bar">
+        <span className="pc-nav-dots"><i /><i /><i /></span>
+        <span className="pc-nav-url">{m === 'correo' ? '✉ Bandeja de entrada' : <>🔒 <b>{tipo === 'dashboard' ? `app.${dominio}` : dominio}</b></>}</span>
+      </div>
+      <div className="pc-nav-in">{children}</div>
+    </div>
+  )
+}
+
+/* ───────────────────────── La pieza ───────────────────────── */
+
+const DIBUJO = { landing: Landing, app: App, dashboard: Dashboard, email: Email, whatsapp: Whatsapp }
+
+/**
+ * `edicion` (sólo en el Estudio): { sel, setSel, pieza(c), seccion(id, c), item(sid, iid, c), agregarItem,
+ * borrarItem, mover, duplicar, borrar, subirImagen(sid, file) }.
+ */
+export default function Pieza({ pieza, marca, logo, edicion = null }) {
+  useFuentes(marca)
+  const vars = useMemo(() => varsMarca(marca), [marca])
+  const ctx = useMemo(() => (edicion ? { editar: true, ...edicion } : { editar: false }), [edicion])
+  const Dibujo = pieza && DIBUJO[pieza.tipo]
+  if (!Dibujo) return null
+  return (
+    <Ed.Provider value={ctx}>
+      <style>{CSS_PIEZA}</style>
+      <div className={`pc${edicion ? ' editando' : ''}`} style={vars}>
+        <Marco tipo={pieza.tipo} marca={marca}><Dibujo p={pieza} marca={marca} logo={logo} /></Marco>
+      </div>
+    </Ed.Provider>
+  )
+}
+
+export const CSS_PIEZA = `
+.pc{--r:var(--m-radio);width:100%;height:100%;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;font-family:var(--m-fuente);color:var(--m-texto);-webkit-font-smoothing:antialiased;user-select:text;text-align:left}
+.pc *{box-sizing:border-box}
+.pc h1,.pc h2,.pc h3,.pc blockquote{font-family:var(--m-fuente-t);margin:0}
+.pc p{margin:0}
+.pc button{font:inherit;cursor:pointer;border:0}
+.pc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 18px;border-radius:var(--r);background:var(--m-pri);color:var(--m-pri-txt);font-weight:650;font-size:14px;transition:transform .15s,filter .2s;white-space:nowrap}
+.pc-btn:hover{filter:brightness(1.07)}
+.pc-btn:active{transform:scale(.97)}
+.pc-btn.grande{height:48px;padding:0 26px;font-size:16px}
+.pc-btn.invertido{background:var(--m-pri-txt);color:var(--m-pri)}
+.pc-img{background:var(--m-suave) center/cover no-repeat;position:relative}
+.pc-img-vacia{display:grid;place-items:center;border:2px dashed var(--m-linea);color:var(--m-tenue);font-size:13px;font-weight:600;cursor:pointer;min-height:90px}
+.pc-img-x{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:8px;background:rgba(0,0,0,.6)!important;color:#fff;font-size:12px}
+.editando .pc-img{cursor:pointer}
+.pc-logo{max-height:30px;max-width:130px;object-fit:contain;display:block}
+.pc-logo.chico{max-height:26px;max-width:26px;border-radius:7px}
+.pc-logo-t{font-family:var(--m-fuente-t);font-size:18px;letter-spacing:-.02em;color:var(--m-texto)}
+.pc-logo-t.chico{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--m-pri);color:var(--m-pri-txt);font-size:13px;overflow:hidden}
+.pc-toque{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:var(--m-texto);color:var(--m-fondo);font-size:13px;font-weight:600;z-index:20;animation:pc-sube .3s ease;white-space:nowrap;box-shadow:0 12px 30px -10px rgba(0,0,0,.4)}
+@keyframes pc-sube{from{opacity:0;transform:translate(-50%,10px)}}
+.pc-nada{padding:30px;text-align:center;color:var(--m-tenue)}
+
+.pc-ed{outline:none;border-radius:4px;cursor:text;min-width:1ch;transition:box-shadow .15s,background .15s}
+.pc-ed:hover{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--m-pri) 45%,transparent);background:color-mix(in srgb,var(--m-pri) 6%,transparent)}
+.pc-ed:focus{box-shadow:0 0 0 2px var(--m-pri);background:color-mix(in srgb,var(--m-pri) 8%,transparent)}
+.pc-ed:empty::before{content:attr(data-ph);opacity:.45;pointer-events:none}
+.pc-btn .pc-ed:hover,.pc-btn .pc-ed:focus,.pc-l-testi .pc-ed:focus,.pc-l-cta .pc-ed:focus,.pc-wa-top .pc-ed:focus{background:rgba(255,255,255,.18);box-shadow:0 0 0 1.5px currentColor}
+.pc-sec{position:relative;outline:1.5px dashed transparent;outline-offset:-3px;transition:outline-color .2s}
+.pc-sec:hover{outline-color:color-mix(in srgb,var(--m-pri) 40%,transparent)}
+.pc-sec.sel{outline:2px solid var(--m-pri)}
+.pc-sec-barra{position:absolute;top:6px;right:6px;z-index:6;display:none;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#1d1d1f;color:#fff;font:600 11.5px/1 -apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif;box-shadow:0 8px 20px -8px rgba(0,0,0,.5)}
+.pc-sec:hover>.pc-sec-barra,.pc-sec.sel>.pc-sec-barra{display:flex}
+.pc-sec-barra b{padding:0 8px;font-weight:650;opacity:.8;white-space:nowrap}
+.pc-sec-barra button{width:26px;height:24px;border-radius:7px;background:transparent;color:#fff;font-size:12px}
+.pc-sec-barra button:hover{background:rgba(255,255,255,.15)}
+.pc-sec-barra .dan:hover{background:rgba(255,69,58,.35)}
+.pc-item{position:relative}
+.pc-item-x{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;background:#1d1d1f!important;color:#fff!important;font-size:10px;display:none;z-index:4}
+.pc-item:hover>.pc-item-x{display:grid;place-items:center}
+.pc-mas{align-self:center;justify-self:start;height:32px;padding:0 12px;border-radius:var(--r);background:transparent;border:1.5px dashed var(--m-linea)!important;color:var(--m-tenue);font-size:12.5px;font-weight:600}
+.pc-mas:hover{color:var(--m-pri);border-color:var(--m-pri)!important}
+
+.pc-nav{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--m-fondo);box-shadow:0 0 0 1px rgba(0,0,0,.1),0 40px 120px -40px rgba(0,0,0,.45)}
+.pc-nav-bar{flex:none;display:flex;align-items:center;gap:14px;height:42px;padding:0 14px;background:#F5F5F7;border-bottom:1px solid #e4e4e9;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif}
+.pc-nav-dots{display:flex;gap:7px}
+.pc-nav-dots i{width:11px;height:11px;border-radius:50%;background:#ff5f57}
+.pc-nav-dots i:nth-child(2){background:#febc2e}
+.pc-nav-dots i:nth-child(3){background:#28c840}
+.pc-nav-url{flex:1;max-width:460px;margin:0 auto;display:flex;align-items:center;justify-content:center;gap:6px;height:27px;border-radius:8px;background:#fff;font-size:12.5px;color:#6e6e73;box-shadow:0 0 0 1px #e4e4e9}
+.pc-nav-url b{color:#1d1d1f;font-weight:600}
+.pc-nav-in{flex:1;min-height:0;overflow:auto;position:relative;background:var(--m-fondo)}
+.pc-cel{height:100%;max-height:820px;max-width:100%;aspect-ratio:390/800;padding:12px;border-radius:54px;background:#111;box-shadow:inset 0 0 0 2px #333,0 40px 120px -40px rgba(0,0,0,.55)}
+.pc-cel-pantalla{width:100%;height:100%;border-radius:43px;overflow:hidden;display:flex;flex-direction:column;background:var(--m-fondo);position:relative}
+.pc-cel-estado{flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font:600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--m-texto)}
+.pc-cel-isla{width:96px;height:28px;border-radius:20px;background:#111}
+.pc-cel-estado span:last-child{font-size:10px;letter-spacing:1px}
+.pc-cel-in{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+
+.pc-landing{min-height:100%;background:var(--m-fondo)}
+.pc-l-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:22px;padding:14px clamp(18px,4vw,48px);background:color-mix(in srgb,var(--m-fondo) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--m-linea)}
+.pc-l-nav nav{flex:1;display:flex;gap:22px;justify-content:center}
+.pc-l-nav nav a{font-size:14px;color:var(--m-tenue);cursor:pointer}
+.pc-l-nav nav a:hover{color:var(--m-texto)}
+.pc-l-hero{display:grid;gap:40px;align-items:center;padding:clamp(40px,7vw,96px) clamp(18px,5vw,64px);background:radial-gradient(120% 90% at 100% 0%,var(--m-acento) 0%,transparent 60%),var(--m-fondo)}
+.pc-l-hero.con-img{grid-template-columns:1.1fr .9fr}
+.pc-l-hero-txt{display:grid;gap:18px;justify-items:start}
+.pc-l-hero h1{font-size:clamp(32px,4vw,58px);line-height:1.04;letter-spacing:-.035em;font-weight:750}
+.pc-l-hero p{font-size:clamp(16px,1.4vw,19px);line-height:1.5;color:var(--m-tenue);max-width:520px}
+.pc-l-hero-img{aspect-ratio:4/3.4;border-radius:calc(var(--r) * 1.6);box-shadow:0 30px 70px -30px rgba(0,0,0,.35)}
+.pc-l-bloque{padding:clamp(40px,6vw,80px) clamp(18px,5vw,64px);display:grid;gap:12px}
+.pc-l-bloque:nth-of-type(even){background:var(--m-suave)}
+.pc-l-bloque h2{font-size:clamp(26px,3vw,40px);letter-spacing:-.03em;font-weight:720;text-align:center}
+.pc-l-sub{text-align:center;color:var(--m-tenue);font-size:16px;max-width:600px;margin:0 auto!important}
+.pc-l-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:22px}
+.pc-l-card{display:grid;gap:8px;align-content:start;padding:24px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
+.pc-l-card h3{font-size:18px;letter-spacing:-.015em}
+.pc-l-card p{font-size:14.5px;line-height:1.5;color:var(--m-tenue)}
+.pc-l-num{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r);background:var(--m-acento);color:var(--m-acento-txt);font-weight:750;font-size:16px;margin-bottom:6px}
+.pc-l-pasos .pc-l-num{background:var(--m-pri);color:var(--m-pri-txt);border-radius:50%}
+.pc-l-banda{height:240px;border-radius:calc(var(--r) * 1.3);margin-top:20px}
+.pc-l-testi{padding:clamp(50px,7vw,96px) clamp(18px,8vw,120px);text-align:center;display:grid;gap:22px;justify-items:center;background:var(--m-pri);color:var(--m-pri-txt)}
+.pc-l-testi blockquote{font-size:clamp(22px,2.6vw,34px);line-height:1.3;letter-spacing:-.02em;font-weight:600;max-width:860px}
+.pc-l-autor{display:flex;align-items:center;gap:12px;text-align:left}
+.pc-l-autor span{display:grid;gap:2px}
+.pc-l-autor small{opacity:.75;font-size:13px}
+.pc-l-avatar{width:48px;height:48px;border-radius:50%;min-height:0!important;font-size:0!important;border-width:1.5px!important}
+.pc-l-plan{display:grid;gap:10px;align-content:start;justify-items:start;padding:28px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
+.pc-l-plan.top{box-shadow:0 0 0 2px var(--m-pri),0 24px 60px -30px color-mix(in srgb,var(--m-pri) 70%,transparent);transform:translateY(-6px)}
+.pc-l-plan h3{font-size:16px;color:var(--m-tenue);font-weight:600}
+.pc-l-plan strong{font-family:var(--m-fuente-t);font-size:40px;letter-spacing:-.03em;font-weight:760}
+.pc-l-plan p{font-size:14px;color:var(--m-tenue)}
+.pc-l-plan .pc-btn{width:100%;margin-top:6px}
+.pc-l-faq{max-width:820px;margin:0 auto;width:100%;background:transparent!important}
+.pc-l-q{padding:18px 4px;border-bottom:1px solid var(--m-linea);cursor:pointer;display:grid;gap:8px}
+.pc-l-q-h{display:flex;justify-content:space-between;gap:12px;font-size:16.5px}
+.pc-l-q-h span{color:var(--m-pri);font-size:22px;line-height:1}
+.pc-l-q p{color:var(--m-tenue);font-size:15px;line-height:1.55}
+.pc-l-cta{margin:clamp(18px,4vw,48px);padding:clamp(40px,6vw,72px);border-radius:calc(var(--r) * 2);background:var(--m-pri);color:var(--m-pri-txt);display:grid;gap:14px;justify-items:center;text-align:center}
+.pc-l-cta h2{font-size:clamp(28px,3.4vw,46px);letter-spacing:-.03em;font-weight:750}
+.pc-l-cta p{opacity:.85;font-size:17px}
+.pc-l-form{display:flex;gap:8px;margin-top:10px;padding:6px;border-radius:calc(var(--r) + 6px);background:rgba(255,255,255,.16)}
+.pc-l-input{display:flex;align-items:center;min-width:220px;padding:0 14px;opacity:.75;font-size:14px}
+.pc-l-pie{display:flex;justify-content:space-between;align-items:center;padding:28px clamp(18px,5vw,64px);border-top:1px solid var(--m-linea);color:var(--m-tenue);font-size:13px}
+
+.pc-app{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--m-suave);position:relative}
+.pc-app-top{flex:none;display:flex;align-items:center;gap:9px;padding:6px 20px 10px;font-size:15px}
+.pc-app-pant{flex:1;min-height:0;overflow:auto;padding:6px 18px 150px;display:flex;flex-direction:column;gap:10px}
+.pc-app-pant h1{font-size:30px;letter-spacing:-.03em;font-weight:760}
+.pc-app-sub{color:var(--m-tenue);font-size:14.5px;line-height:1.4}
+.pc-app-img{height:140px;border-radius:calc(var(--r) * 1.4);flex:none}
+.pc-app-lista{display:grid;gap:8px;margin-top:6px}
+.pc-app-fila{display:flex;align-items:center;gap:12px;padding:12px;border-radius:calc(var(--r) * 1.2);background:var(--m-fondo);box-shadow:0 1px 2px rgba(0,0,0,.05);transition:transform .15s,box-shadow .2s;cursor:pointer}
+.pc-app-fila.on{box-shadow:0 0 0 2px var(--m-pri);transform:scale(.99)}
+.pc-app-av{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--m-acento);color:var(--m-acento-txt);font-weight:700}
+.pc-app-fila-t{flex:1;min-width:0;display:grid;gap:2px}
+.pc-app-fila-t b{font-size:14.5px}
+.pc-app-fila-t small{font-size:12.5px;color:var(--m-tenue)}
+.pc-app-fila em{font-style:normal;font-weight:700;font-size:14px;color:var(--m-pri)}
+.pc-app-fab{position:absolute;right:18px;bottom:84px;height:50px;padding:0 20px;border-radius:999px;background:var(--m-pri);color:var(--m-pri-txt);font-weight:700;font-size:15px;box-shadow:0 14px 30px -10px color-mix(in srgb,var(--m-pri) 80%,transparent);z-index:3}
+.pc-app-tabs{position:absolute;left:0;right:0;bottom:0;display:flex;padding:8px 8px 22px;background:color-mix(in srgb,var(--m-fondo) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--m-linea);z-index:4}
+.pc-app-tabs button{flex:1;display:grid;justify-items:center;gap:2px;background:transparent;color:var(--m-tenue);font-size:10.5px;font-weight:600;padding:4px 0}
+.pc-app-tabs button span{font-size:19px}
+.pc-app-tabs button.on{color:var(--m-pri)}
+
+.pc-dash{min-height:100%;display:grid;grid-template-columns:200px minmax(0,1fr);background:var(--m-suave)}
+.pc-d-side{display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:var(--m-fondo);border-right:1px solid var(--m-linea)}
+.pc-d-side>:first-child{margin:0 8px 18px}
+.pc-d-side button{text-align:left;height:36px;padding:0 12px;border-radius:var(--r);background:transparent;color:var(--m-tenue);font-size:14px;font-weight:550}
+.pc-d-side button.on{background:var(--m-acento);color:var(--m-acento-txt);font-weight:650}
+.pc-d-main{padding:24px clamp(16px,3vw,36px) 40px;display:grid;gap:18px;align-content:start}
+.pc-d-top{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.pc-d-top h1{font-size:26px;letter-spacing:-.025em;font-weight:720}
+.pc-d-chip{padding:8px 12px;border-radius:var(--r);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea);font-size:13px;color:var(--m-tenue);white-space:nowrap}
+.pc-d-bloque{display:grid;gap:12px}
+.pc-d-bloque h2{font-size:15px;font-weight:650;color:var(--m-tenue)}
+.pc-d-card{padding:20px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
+.pc-d-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.pc-d-kpi{display:grid;gap:6px;padding:18px;border-radius:calc(var(--r) * 1.3);background:var(--m-fondo);box-shadow:0 0 0 1px var(--m-linea)}
+.pc-d-kpi small{font-size:13px;color:var(--m-tenue)}
+.pc-d-kpi strong{font-family:var(--m-fuente-t);font-size:30px;letter-spacing:-.03em;font-weight:740}
+.pc-d-kpi em{font-style:normal;font-size:12.5px;font-weight:650;color:#1a9e55}
+.pc-d-kpi em.baja{color:#d93025}
+.pc-d-barras{display:flex;align-items:flex-end;gap:14px;height:230px;padding-top:24px}
+.pc-d-barra{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}
+.pc-d-barra i{width:100%;max-width:64px;border-radius:calc(var(--r) * .7) calc(var(--r) * .7) 4px 4px;background:linear-gradient(var(--m-pri),color-mix(in srgb,var(--m-pri) 65%,var(--m-fondo)));transition:height 1.1s cubic-bezier(.2,.8,.2,1),filter .2s}
+.pc-d-barra:hover i{filter:brightness(1.12)}
+.pc-d-barra small{font-size:12px;color:var(--m-tenue)}
+.pc-d-val{font-size:12px;font-weight:700;opacity:0;transition:opacity .2s}
+.pc-d-barra:hover .pc-d-val,.editando .pc-d-val{opacity:1}
+.pc-d-tabla{display:grid}
+.pc-d-fila{display:grid;grid-template-columns:1.2fr 1fr auto;gap:12px;align-items:center;padding:12px 4px;border-top:1px solid var(--m-linea);font-size:14px}
+.pc-d-fila span{color:var(--m-tenue)}
+
+.pc-mail{min-height:100%;background:#fff;color:#1d1d1f;display:flex;flex-direction:column}
+.pc-mail-h{padding:18px 26px;border-bottom:1px solid #ececf0;display:grid;gap:12px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif}
+.pc-mail-h h1{font-family:inherit;font-size:21px;font-weight:650;letter-spacing:-.015em}
+.pc-mail-de{display:flex;align-items:center;gap:10px;font-size:14px}
+.pc-mail-de>span{display:grid}
+.pc-mail-de small{color:#86868b;font-size:12px}
+.pc-mail-cuerpo{flex:1;padding:28px 16px 40px;background:#F5F5F7}
+.pc-mail-carta{max-width:600px;margin:0 auto;background:var(--m-fondo);color:var(--m-texto);border-radius:calc(var(--r) * 1.2);padding:34px clamp(20px,4vw,44px);display:grid;gap:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.pc-mail-marca{display:flex;justify-content:center;padding-bottom:14px;border-bottom:3px solid var(--m-pri)}
+.pc-mail-enc{display:grid;gap:14px}
+.pc-mail-enc h2{font-size:28px;letter-spacing:-.025em;line-height:1.15;font-weight:740}
+.pc-mail-img{height:200px;border-radius:var(--r)}
+.pc-mail-p{font-size:15.5px;line-height:1.6;white-space:pre-line}
+.pc-mail-lista{display:grid;gap:2px;padding:16px;border-radius:var(--r);background:var(--m-suave)}
+.pc-mail-lista h3{font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--m-tenue);margin-bottom:6px}
+.pc-mail-fila{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--m-linea);font-size:15px}
+.pc-mail-cta{display:grid;gap:10px;justify-items:center;text-align:center;padding:8px 0}
+.pc-mail-cta small{color:var(--m-tenue);font-size:13px}
+.pc-mail-pie{text-align:center;color:var(--m-tenue);font-size:11.5px;padding-top:12px;border-top:1px solid var(--m-linea)}
+
+.pc-wa{flex:1;min-height:0;display:flex;flex-direction:column;background:#efeae2;position:relative;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif}
+.pc-wa-top{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px 10px;background:var(--m-pri);color:var(--m-pri-txt)}
+.pc-wa-top b{display:block;font-size:15.5px}
+.pc-wa-top small{font-size:12px;opacity:.8}
+.pc-wa-av{width:38px;height:38px;border-radius:50%;background:var(--m-fondo);display:grid;place-items:center;overflow:hidden;flex:none}
+.pc-wa-av .pc-logo{max-width:30px;max-height:30px}
+.pc-wa-chat{flex:1;min-height:0;overflow:auto;padding:14px 12px 10px;display:flex;flex-direction:column;gap:8px;background-image:radial-gradient(rgba(0,0,0,.045) 1px,transparent 1px);background-size:16px 16px}
+.pc-wa-fila{display:flex;flex-direction:column;align-items:flex-start;gap:4px;animation:pc-sube2 .35s ease}
+@keyframes pc-sube2{from{opacity:0;transform:translateY(8px)}}
+.pc-wa-fila.mio{align-items:flex-end}
+.pc-wa-burbuja{max-width:82%;padding:8px 10px 6px;border-radius:12px 12px 12px 3px;background:#fff;color:#111;font-size:14.5px;line-height:1.38;box-shadow:0 1px .5px rgba(0,0,0,.13);display:grid;gap:3px}
+.pc-wa-fila.mio .pc-wa-burbuja{border-radius:12px 12px 3px 12px;background:#d9fdd3}
+.pc-wa-burbuja p{white-space:pre-line}
+.pc-wa-burbuja small{justify-self:end;font-size:10.5px;color:#667781}
+.pc-wa-img{height:150px;border-radius:8px;margin:-2px -4px 2px}
+.pc-wa-rapida{max-width:82%;min-width:160px;height:36px;padding:0 12px;border-radius:10px;background:#fff;color:var(--m-pri);font-weight:600;font-size:14px;box-shadow:0 1px .5px rgba(0,0,0,.13)}
+.pc-wa-tipeo{display:flex;gap:4px;padding:12px 14px}
+.pc-wa-tipeo i{width:7px;height:7px;border-radius:50%;background:#9aa4a9;animation:pc-tipeo 1s infinite}
+.pc-wa-tipeo i:nth-child(2){animation-delay:.15s}
+.pc-wa-tipeo i:nth-child(3){animation-delay:.3s}
+@keyframes pc-tipeo{50%{transform:translateY(-4px);opacity:.5}}
+.pc-wa-pie{flex:none;display:flex;align-items:center;gap:10px;padding:8px 10px 26px;background:#f0f2f5}
+.pc-wa-pie span{flex:1;height:38px;display:flex;align-items:center;padding:0 14px;border-radius:20px;background:#fff;color:#8696a0;font-size:14px}
+.pc-wa-pie b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--m-pri);color:var(--m-pri-txt);font-size:14px}
+
+@media (max-width:760px){.pc-l-hero.con-img{grid-template-columns:1fr}.pc-l-nav nav{display:none}.pc-dash{grid-template-columns:1fr}.pc-d-side{display:none}}
+@media (prefers-reduced-motion:reduce){.pc *{animation:none!important;transition:none!important}}
+`
