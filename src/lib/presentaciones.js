@@ -362,24 +362,36 @@ export function borradorPresentacion({ project, items = [], ronda = 'fase2', con
 /** Los cuadros con su tamaño y su centro, listos para dibujar. */
 /*
  * La pieza de un cuadro (landing, app…) se ve como un cuadro propio colgado de él, con la miniatura en vivo
- * (pedido de Nacho, 07/12): al tocarlo se abre completa. Va donde se lo dejó (px, py) o al costado de su
- * cuadro, hacia afuera del árbol.
+ * (pedido de Nacho, 07/12): al tocarlo se abre completa. Va donde se lo dejó (px, py) o en el primer lugar
+ * libre alrededor de su cuadro (sin pisar otros cuadros ni otras piezas), primero hacia afuera del árbol.
  */
 export const PIEZA_W = 340
 export const PIEZA_H = 276
 export function piezasArbol(layout) {
   const raiz = layout.find((n) => n.id === RAIZ)
-  return layout.filter((n) => n.pieza).map((n) => {
-    let x
-    let y
-    if (n.px != null && n.py != null) { x = n.px; y = n.py }
-    else if (n.id === RAIZ) { x = n.cx - PIEZA_W / 2; y = n.y + n.h + 80 }
-    else {
-      const der = !raiz || n.cx >= raiz.cx
-      x = der ? n.x + n.w + 80 : n.x - PIEZA_W - 80
-      y = n.cy - PIEZA_H / 2
+  const M = 28 // aire mínimo entre cuadros
+  const ocupados = layout.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }))
+  const choca = (r) => ocupados.some((o) => r.x < o.x + o.w + M && r.x + PIEZA_W + M > o.x && r.y < o.y + o.h + M && r.y + PIEZA_H + M > o.y)
+  // Lugares posibles alrededor del cuadro, del más cercano y hacia afuera del árbol al más lejano.
+  const lugares = (n) => {
+    const der = !raiz || n.cx >= raiz.cx
+    const out = []
+    for (let k = 0; k < 12; k++) {
+      const d = 70 + k * 110
+      const lado = (dr) => (dr ? n.x + n.w + d : n.x - PIEZA_W - d)
+      const ys = [n.cy - PIEZA_H / 2, n.y - PIEZA_H - 20 - k * 40, n.y + n.h + 20 + k * 40]
+      for (const y of ys) out.push({ x: lado(der), y })
+      out.push({ x: n.cx - PIEZA_W / 2, y: n.y + n.h + d }, { x: n.cx - PIEZA_W / 2, y: n.y - PIEZA_H - d })
+      for (const y of ys) out.push({ x: lado(!der), y })
     }
-    return { id: `pz-${n.id}`, de: n.id, pieza: n.pieza, titulo: n.titulo, nivel: n.nivel + 1, x, y, w: PIEZA_W, h: PIEZA_H, cx: x + PIEZA_W / 2, cy: y + PIEZA_H / 2 }
+    return out
+  }
+  return layout.filter((n) => n.pieza).map((n) => {
+    let r
+    if (n.px != null && n.py != null) r = { x: n.px, y: n.py }
+    else r = lugares(n).find((c) => !choca(c)) || lugares(n)[0]
+    ocupados.push({ x: r.x, y: r.y, w: PIEZA_W, h: PIEZA_H })
+    return { id: `pz-${n.id}`, de: n.id, pieza: n.pieza, titulo: n.titulo, nivel: n.nivel + 1, x: r.x, y: r.y, w: PIEZA_W, h: PIEZA_H, cx: r.x + PIEZA_W / 2, cy: r.y + PIEZA_H / 2 }
   })
 }
 
