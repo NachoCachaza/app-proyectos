@@ -223,3 +223,20 @@ test('la pieza de un cuadro es un cuadro propio en el lienzo, que se puede mover
   const paso = pasosPresentacion(b).find((x) => x.tipo === 'pieza')
   assert.deepEqual(paso.foco, ['n1', 'pz-n1'])
 })
+
+test('las piezas no se pisan con otros cuadros ni entre ellas', () => {
+  const pz = piezaNueva('landing')
+  const b = normalizarPresentacion({ ...borradorPresentacion({ project: { id: 'p1', name: 'App', client: 'Evoria' }, now: AHORA }), nodos: [
+    { id: RAIZ, padre: null, titulo: 'Objetivo', x: 0, y: 0, pieza: pz },
+    { id: 'n1', padre: RAIZ, titulo: 'A', x: 500, y: 0, pieza: pz },
+    { id: 'n2', padre: RAIZ, titulo: 'B', x: 880, y: 0, pieza: pz },
+    { id: 'n3', padre: RAIZ, titulo: 'C', x: 500, y: 300, pieza: pz },
+  ] })
+  const lay = layoutArbol(b)
+  const cajas = [...lay, ...piezasArbol(lay)]
+  for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) {
+    const [a, c] = [cajas[i], cajas[j]]
+    const pisa = a.x < c.x + c.w && a.x + a.w > c.x && a.y < c.y + c.h && a.y + a.h > c.y
+    assert.ok(!pisa, `${a.id} pisa a ${c.id}`)
+  }
+})
