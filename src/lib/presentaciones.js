@@ -96,6 +96,9 @@ function normalizarNodo(n) {
     estilo: ESTILOS.includes(n.estilo) ? n.estilo : 'normal',
     x: num(n.x),
     y: num(n.y),
+    // Dónde va el cuadro de su pieza en el lienzo (null: al costado, solo).
+    px: n.pieza ? num(n.px) : null,
+    py: n.pieza ? num(n.py) : null,
   }
 }
 
@@ -357,6 +360,29 @@ export function borradorPresentacion({ project, items = [], ronda = 'fase2', con
 /* ───────────────────────── Para presentar ───────────────────────── */
 
 /** Los cuadros con su tamaño y su centro, listos para dibujar. */
+/*
+ * La pieza de un cuadro (landing, app…) se ve como un cuadro propio colgado de él, con la miniatura en vivo
+ * (pedido de Nacho, 07/12): al tocarlo se abre completa. Va donde se lo dejó (px, py) o al costado de su
+ * cuadro, hacia afuera del árbol.
+ */
+export const PIEZA_W = 340
+export const PIEZA_H = 276
+export function piezasArbol(layout) {
+  const raiz = layout.find((n) => n.id === RAIZ)
+  return layout.filter((n) => n.pieza).map((n) => {
+    let x
+    let y
+    if (n.px != null && n.py != null) { x = n.px; y = n.py }
+    else if (n.id === RAIZ) { x = n.cx - PIEZA_W / 2; y = n.y + n.h + 80 }
+    else {
+      const der = !raiz || n.cx >= raiz.cx
+      x = der ? n.x + n.w + 80 : n.x - PIEZA_W - 80
+      y = n.cy - PIEZA_H / 2
+    }
+    return { id: `pz-${n.id}`, de: n.id, pieza: n.pieza, titulo: n.titulo, nivel: n.nivel + 1, x, y, w: PIEZA_W, h: PIEZA_H, cx: x + PIEZA_W / 2, cy: y + PIEZA_H / 2 }
+  })
+}
+
 export function layoutArbol(p) {
   return p.nodos.map((n) => {
     const nivel = nivelDe(p.nodos, n.id)
@@ -383,7 +409,7 @@ export function pasosPresentacion(p) {
   empuje({ tipo: 'objetivo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
   const raiz = nodos.find((n) => n.id === RAIZ)
   if (raiz.reverso) { girados.push(RAIZ); empuje({ tipo: 'girar', foco: [RAIZ], marca: RAIZ, nodo: RAIZ }) }
-  if (raiz.pieza) empuje({ tipo: 'pieza', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
+  if (raiz.pieza) empuje({ tipo: 'pieza', foco: [RAIZ, `pz-${RAIZ}`], marca: RAIZ, nodo: RAIZ })
   if (raiz.demo) empuje({ tipo: 'demo', foco: [RAIZ], marca: RAIZ, nodo: RAIZ })
   const recorrer = (padre) => {
     const hijos = hijosDe(nodos, padre.id)
@@ -398,7 +424,7 @@ export function pasosPresentacion(p) {
       vistos.push(h.id)
       empuje({ tipo: 'nodo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
       if (h.reverso) { girados.push(h.id); empuje({ tipo: 'girar', foco: [padre.id, h.id], marca: h.id, nodo: h.id }) }
-      if (h.pieza) empuje({ tipo: 'pieza', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
+      if (h.pieza) empuje({ tipo: 'pieza', foco: [h.id, `pz-${h.id}`], marca: h.id, nodo: h.id })
       if (h.demo) empuje({ tipo: 'demo', foco: [padre.id, h.id], marca: h.id, nodo: h.id })
       recorrer(h)
     }

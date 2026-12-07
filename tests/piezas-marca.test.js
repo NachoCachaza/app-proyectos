@@ -9,7 +9,7 @@ import {
   TIPOS_PIEZA, piezaNueva, normalizarPieza, cambiarSeccion, cambiarItem, agregarSeccion, borrarSeccion,
   moverSeccion, duplicarSeccion, agregarItem, borrarItem, numeroDe, MAX_ITEMS, variantesDe, seccionesDe, seccionNueva,
 } from '../src/lib/piezas.js'
-import { borradorPresentacion, normalizarPresentacion, pasosPresentacion, agregarHijo, RAIZ } from '../src/lib/presentaciones.js'
+import { borradorPresentacion, normalizarPresentacion, pasosPresentacion, agregarHijo, RAIZ, layoutArbol, piezasArbol } from '../src/lib/presentaciones.js'
 
 const AHORA = new Date('2026-12-06T12:00:00Z')
 
@@ -206,4 +206,20 @@ test('un cuadro con pieza la guarda y suma un paso para mostrarla en vivo', () =
 
 test('las pantallas de la app tienen diseños (lista, métricas, gráfico, personas, videos)', () => {
   assert.deepEqual(variantesDe('app', 'pantalla').map((v) => v.key), ['lista', 'metricas', 'grafico', 'personas', 'videos'])
+})
+
+test('la pieza de un cuadro es un cuadro propio en el lienzo, que se puede mover', () => {
+  const b = normalizarPresentacion({ ...borradorPresentacion({ project: { id: 'p1', name: 'App', client: 'Evoria' }, now: AHORA }), nodos: [
+    { id: RAIZ, padre: null, titulo: 'Objetivo', x: 0, y: 0 },
+    { id: 'n1', padre: RAIZ, titulo: 'Landing', x: 600, y: 0, pieza: piezaNueva('landing') },
+    { id: 'n2', padre: RAIZ, titulo: 'Otro', x: -600, y: 0 },
+  ] })
+  const sats = piezasArbol(layoutArbol(b))
+  assert.equal(sats.length, 1)
+  assert.equal(sats[0].id, 'pz-n1')
+  assert.ok(sats[0].x > 600, 'va hacia afuera del árbol')
+  const movida = normalizarPresentacion({ ...b, nodos: b.nodos.map((n) => (n.id === 'n1' ? { ...n, px: 10, py: 20 } : n)) })
+  assert.deepEqual([piezasArbol(layoutArbol(movida))[0].x, piezasArbol(layoutArbol(movida))[0].y], [10, 20])
+  const paso = pasosPresentacion(b).find((x) => x.tipo === 'pieza')
+  assert.deepEqual(paso.foco, ['n1', 'pz-n1'])
 })
