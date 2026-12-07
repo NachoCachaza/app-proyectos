@@ -82,10 +82,10 @@ function Color({ label, valor, onCambiar, off }) {
   )
 }
 
-export default function Estudio({ nodo, marca, guardada, cliente, rondaLabel, logo, puede, onPieza, onMarca, subir, onCerrar }) {
+export default function Estudio({ nodo, marca, ver = false, guardada, cliente, rondaLabel, logo, puede, onPieza, onMarca, subir, onCerrar }) {
   const pieza = nodo.pieza
   const [sel, setSel] = useState(null)
-  const [probar, setProbar] = useState(!puede)
+  const [probar, setProbar] = useState(!puede || (ver && !!nodo.pieza))
   const [m, setM] = useState(() => normalizarMarca(marca))
   const [aviso, setAviso] = useState('')
   const [vuelta, setVuelta] = useState(0) // reinicia la pieza en vivo al volver a "Probar"

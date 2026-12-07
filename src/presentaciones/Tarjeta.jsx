@@ -1,6 +1,5 @@
 import React from 'react'
 import { useImagen } from './imagenes.js'
-import { tipoPieza } from '../lib/piezas.js'
 
 /*
  * El cuadro de la presentación, igual en el lienzo del editor y en el modo presentación: tamaño fijo (lo da
@@ -63,9 +62,8 @@ export function Tarjeta({ nodo, num = 0, girado = false, marca = false, pista = 
             {nivel === 0 ? <span className="tj-lbl">Objetivo</span> : nivel === 1 ? <span className="tj-num">{String(num + 1).padStart(2, '0')}</span> : null}
             {titulo ?? <T className="tj-t">{nodo.titulo}</T>}
             {detalle ?? (nodo.detalle ? <p className="tj-d">{nodo.detalle}</p> : null)}
-            {nodo.demo || nodo.pieza ? (
+            {nodo.demo ? (
               <span className="tj-pills">
-                {nodo.pieza ? <span className="tj-pill">{tipoPieza(nodo.pieza.tipo).icono} {tipoPieza(nodo.pieza.tipo).corto} en vivo</span> : null}
                 {nodo.demo ? <span className="tj-pill">▶ Demo en vivo</span> : null}
               </span>
             ) : null}

@@ -200,6 +200,7 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const [panel, setPanel] = useState(true)
   const [aviso, setAviso] = useState('')
   const [estudio, setEstudio] = useState(null) // id del cuadro cuya pieza se está editando
+  const [verPieza, setVerPieza] = useState(false) // se abrió tocando su cuadro: arranca mostrándola, no editándola
   const primera = useRef(true)
   // Sólo depende de lo que se edita (b). Si dependiera de `inicial`, cada guardado traía una lista nueva,
   // eso cambiaba `p` y volvía a guardar: el editor abierto escribía en la base sin parar.
@@ -256,7 +257,7 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
         })
         return id
       },
-      abrirPieza: (id) => setEstudio(id),
+      abrirPieza: (id, ver = false) => { setVerPieza(!!ver); setEstudio(id) },
       subirImagen: async (id, file) => {
         try {
           setAviso('Subiendo la imagen…')
@@ -291,11 +292,11 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
       </div>
       <div className={`pze-body${panel ? '' : ' cerrado'}`}>
         <Panel b={b} set={set} setValor={setValor} sug={sug} usados={usados} elegido={elegido} colgar={colgar} usarObjetivo={usarObjetivo} project={project} puede={puede} />
-        <Lienzo p={p} acciones={acciones} seleccion={seleccion} setSeleccion={setSeleccion} puede={puede} logo={logo} />
+        <Lienzo p={p} acciones={acciones} seleccion={seleccion} setSeleccion={setSeleccion} puede={puede} logo={logo} marca={marca} />
       </div>
       {aviso ? <div className="pze-aviso" role="status">{aviso}</div> : null}
       {nodoEstudio ? (
-        <Estudio nodo={nodoEstudio} marca={marca} guardada={!!notaM} cliente={project ? project.client || project.name : 'el cliente'} rondaLabel={rondaLabel(p.ronda)}
+        <Estudio key={nodoEstudio.id} nodo={nodoEstudio} marca={marca} ver={verPieza} guardada={!!notaM} cliente={project ? project.client || project.name : 'el cliente'} rondaLabel={rondaLabel(p.ronda)}
           logo={logo} puede={puede} onMarca={guardarMarca} onCerrar={cerrarEstudio}
           onPieza={(pz) => acciones.cambiar(nodoEstudio.id, { pieza: pz })}
           subir={async (file) => subirImagen(supabase, pid, await procesarImagen(file))} />

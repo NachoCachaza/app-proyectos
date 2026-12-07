@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { RAIZ, RONDAS_PRESENTACION, hijosDe, layoutArbol, pasosPresentacion, camara, curva } from '../lib/presentaciones.js'
+import { RAIZ, RONDAS_PRESENTACION, hijosDe, layoutArbol, piezasArbol, pasosPresentacion, camara, curva } from '../lib/presentaciones.js'
 import { Tarjeta, CSS_TARJETA, SF, AZUL, TINTA } from './Tarjeta.jsx'
-import Pieza from './Pieza.jsx'
+import Pieza, { CuadroPieza } from './Pieza.jsx'
 import { useImagen } from './imagenes.js'
 
 /*
@@ -100,7 +100,7 @@ const ENTRADA = {
   desenfoque: { initial: { opacity: 0, scale: 1.06, filter: 'blur(18px)' }, transition: { duration: 1.1, ease } },
 }
 
-export function Arbol({ nodos, visibles, marca, girados = [], animar = true }) {
+export function Arbol({ nodos, visibles, marca, girados = [], animar = true, piezas = [], marcaCliente = null, logo = '', abrir = null }) {
   const porId = useMemo(() => new Map(nodos.map((n) => [n.id, n])), [nodos])
   const ver = visibles ? new Set(visibles) : null
   const visible = (id) => !ver || ver.has(id)
@@ -133,8 +133,19 @@ export function Arbol({ nodos, visibles, marca, girados = [], animar = true }) {
             </g>
           )
         })}
+        {piezas.filter((s) => visible(s.de) && porId.get(s.de)).map((s) => {
+          const a = porId.get(s.de)
+          return <path key={`l-${s.id}`} d={curva({ x: a.cx, y: a.cy }, { x: s.cx, y: s.cy })} fill="none" stroke="#8fb3f0" strokeWidth="2" strokeDasharray="2 8" strokeLinecap="round" style={{ opacity: !enc || enc.has(s.de) ? 1 : 0.16, transition: 'opacity .6s' }} />
+        })}
       </svg>
       <AnimatePresence initial={!reducir}>
+        {marcaCliente ? piezas.filter((s) => visible(s.de)).map((s) => (
+          <motion.div key={s.id} className={`pzs-n pzs-cpz${!enc || enc.has(s.de) ? '' : ' apagado'}`} style={{ left: s.x, top: s.y, width: s.w, height: s.h }}
+            initial={reducir ? false : { opacity: 0, scale: 0.8, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ duration: 0.8, ease, delay: 0.6 }}>
+            <CuadroPieza pieza={s.pieza} titulo={s.titulo} marca={marcaCliente} logo={logo} onAbrir={abrir ? (e) => { e.stopPropagation(); abrir(s.de) } : undefined} />
+          </motion.div>
+        )) : null}
         {nodos.filter((n) => visible(n.id)).map((n) => {
           const e = ENTRADA[n.efecto] || ENTRADA.aparecer
           return (
@@ -285,12 +296,15 @@ export default function Presentador({ p, cliente, logo, marca, onSalir }) {
   const ref = useRef(null)
   const { w, h } = useTamano(ref)
   const nodos = useMemo(() => layoutArbol(p), [p])
+  const piezas = useMemo(() => piezasArbol(nodos), [nodos])
+  const todos = useMemo(() => [...nodos, ...piezas], [nodos, piezas])
+  const [abierta, setAbierta] = useState(null) // la pieza que se abrió tocando su cuadro
   const pasos = useMemo(() => pasosPresentacion(p), [p])
   const [i, setI] = useState(0)
   const reducir = useReducedMotion()
   const logoUrl = useImagen(logo)
   const paso = pasos[Math.min(i, pasos.length - 1)]
-  const ir = useCallback((d) => setI((x) => Math.max(0, Math.min(pasos.length - 1, x + d))), [pasos.length])
+  const ir = useCallback((d) => { setAbierta(null); setI((x) => Math.max(0, Math.min(pasos.length - 1, x + d))) }, [pasos.length])
   const salir = useRef(onSalir)
   salir.current = onSalir
 
@@ -320,21 +334,21 @@ export default function Presentador({ p, cliente, logo, marca, onSalir }) {
   const correr = conLeyenda && w > 900
   const portada = paso.tipo === 'portada' || paso.tipo === 'hoy'
   // Con leyenda (abajo a la izquierda) se encuadra en la parte de arriba: las ramas de los dos lados quedan centradas.
-  const c = camara(nodos, paso.foco, w, correr ? h * 0.72 : h, { margen: 100, max: paso.tipo === 'objetivo' ? 1.45 : 1.2 })
+  const c = camara(todos, paso.foco, w, correr ? h * 0.72 : h, { margen: 100, max: paso.tipo === 'objetivo' ? 1.45 : 1.2 })
   const cam = portada ? { x: c.x, y: c.y + h * 0.12, s: c.s * 0.7 } : c
-  const tapado = paso.tipo === 'valor' || paso.tipo === 'demo' || paso.tipo === 'pieza'
-  const nodoPieza = paso.tipo === 'pieza' ? nodos.find((n) => n.id === paso.nodo && n.pieza) : null
+  const tapado = paso.tipo === 'valor' || paso.tipo === 'demo' || paso.tipo === 'pieza' || !!abierta
+  const nodoPieza = abierta ? nodos.find((n) => n.id === abierta && n.pieza) : paso.tipo === 'pieza' ? nodos.find((n) => n.id === paso.nodo && n.pieza) : null
   const nodoDemo = paso.tipo === 'demo' ? nodos.find((n) => n.id === paso.nodo) : null
 
   return (
-    <div ref={ref} className="pzs" role="dialog" aria-label={`Presentación: ${p.titulo}`} onClick={(e) => { if (!e.target.closest('button,a,.pzs-nav,.pzs-pz,.pzs-valor')) ir(1) }}>
+    <div ref={ref} className="pzs" role="dialog" aria-label={`Presentación: ${p.titulo}`} onClick={(e) => { if (abierta && !e.target.closest('.pzs-pz')) { setAbierta(null); return } if (!e.target.closest('button,a,.pzs-nav,.pzs-pz,.pzs-valor,.cpz')) ir(1) }}>
       <style>{CSS + CSS_TARJETA}</style>
       <motion.div className="pzs-grilla" animate={{ x: (cam.x % 34) - 17, y: (cam.y % 34) - 17 }} transition={{ duration: reducir ? 0 : 1.3, ease }} />
       {w ? (
         <motion.div className="pzs-mundo" initial={false}
           animate={{ x: cam.x, y: cam.y, scale: cam.s, opacity: portada ? 0 : tapado ? 0.3 : 1, filter: tapado ? 'blur(4px)' : 'blur(0px)' }}
           transition={{ duration: reducir ? 0 : 1.3, ease }}>
-          <Arbol nodos={nodos} visibles={paso.visibles} marca={paso.marca} girados={paso.girados} />
+          <Arbol nodos={nodos} visibles={paso.visibles} marca={paso.marca} girados={paso.girados} piezas={piezas} marcaCliente={marca} logo={logo} abrir={setAbierta} />
         </motion.div>
       ) : null}
 

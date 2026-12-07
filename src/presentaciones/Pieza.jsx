@@ -187,7 +187,7 @@ function useAparecer(ref, activo) {
  */
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
-function Poster({ s, set, setI, p, marca, ir, boton }) {
+function Poster({ s, set, setI, p, marca, ir, boton, app }) {
   const ed = useEd()
   const ref = useRef(null)
   const fil = useRef(null)
@@ -243,11 +243,17 @@ function Poster({ s, set, setI, p, marca, ir, boton }) {
             : s.items.slice(0, 3).map((x) => <Item key={x.id} s={s} x={x}><T v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Dato" /></Item>)}
           {ed.editar && ed.sel === s.id && s.items.length < 3 ? <MasItem s={s} texto={s.items.length ? '＋' : '＋ Editar estos datos'} /> : null}
         </div>
-        <div className="pc-l-poster-txt">
+        <div className={`pc-l-poster-txt${app ? ' con-app' : ''}`}>
           <T as="span" className="pc-l-chico" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
           <T as="h1" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" multi />
           <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
           {s.boton || (ed.editar && ed.sel === s.id) ? <button type="button" className="pc-btn grande pc-l-poster-btn" onClick={boton('cta', 'precios', 'contacto')}><T v={s.boton} on={(t) => set({ boton: t })} ph="Botón (opcional)" /></button> : null}
+          {app ? (
+            <div className="pc-l-poster-app">
+              <Tiendas onClick={boton('cta')} />
+              <small>Gratis en iPhone y Android</small>
+            </div>
+          ) : null}
         </div>
         <nav className="pc-l-barra">
           <div className="pc-l-flecha"><i /></div>
@@ -263,11 +269,39 @@ function Poster({ s, set, setI, p, marca, ir, boton }) {
   )
 }
 
+/* Los botones de App Store y Google Play (landings de una app). */
+function Tiendas({ onClick, className = '' }) {
+  return (
+    <div className={`pc-l-tiendas ${className}`}>
+      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg><span><small>Descargala en</small>App Store</span></button>
+      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.8v18.4c0 .4.4.6.7.4l15.6-9.2c.3-.2.3-.6 0-.8L4.7 2.4c-.3-.2-.7 0-.7.4z" fill="currentColor"/></svg><span><small>Disponible en</small>Google Play</span></button>
+    </div>
+  )
+}
+
+/* El acceso a la web con la misma cuenta de la app: lo que se hace en la app se ve también acá. */
+function Entrar({ marca, cerrar, tocar }) {
+  const ok = () => { cerrar(); tocar('✓ Adentro: ya ves tus remadas de la app') }
+  return (
+    <div className="pc-l-entrar" onClick={(e) => e.stopPropagation()}>
+      <b>Entrá con tu cuenta de {marca.nombre || 'la app'}</b>
+      <small>La misma de la app: tus estadísticas, tu historial y tu gente, también en la web.</small>
+      <button type="button" className="pc-l-entrar-b negro" onClick={ok}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg>Continuar con Apple</button>
+      <button type="button" className="pc-l-entrar-b" onClick={ok}><b className="pc-l-g">G</b>Continuar con Google</button>
+      <span className="pc-l-entrar-o">o</span>
+      <span className="pc-l-input">tu@email.com</span>
+      <button type="button" className="pc-btn" onClick={ok}>Entrar</button>
+    </div>
+  )
+}
+
 function Landing({ p, marca, logo }) {
   const ed = useEd()
   const ref = useRef(null)
   const [abierta, setAbierta] = useState(null)
   const [aviso, tocar] = useToque()
+  const [entrar, setEntrar] = useState(false)
+  const esApp = p.secciones.some((s) => s.tipo === 'cta' && s.variante === 'app')
   useAparecer(ref, !ed.editar)
   const ir = (...tipos) => {
     const el = tipos.map((t) => ref.current?.querySelector(`[data-tipo="${t}"]`)).find(Boolean)
@@ -281,7 +315,9 @@ function Landing({ p, marca, logo }) {
       <header className="pc-l-nav">
         <Logo logo={logo} nombre={marca.nombre} />
         <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.etiqueta || s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
+        {esApp ? <button type="button" className="pc-l-login" onClick={ed.editar ? undefined : () => setEntrar((x) => !x)}>Entrar</button> : null}
         <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(() => { const c = p.secciones.find((s) => s.tipo === 'cta') || {}; return c.variante === 'app' ? 'Descargar la app' : c.boton || 'Empezar' })()}</button>
+        {entrar && !ed.editar ? <Entrar marca={marca} cerrar={() => setEntrar(false)} tocar={tocar} /> : null}
       </header>
       {p.secciones.map((s) => {
         const set = (c) => ed.seccion(s.id, c)
@@ -290,7 +326,7 @@ function Landing({ p, marca, logo }) {
         const cls = (base) => `${base} v-${v || 'base'}`
         switch (s.tipo) {
           case 'hero': {
-            if (v === 'poster') return <Poster key={s.id} s={s} set={set} setI={setI} p={p} marca={marca} ir={ir} boton={boton} />
+            if (v === 'poster') return <Poster key={s.id} s={s} set={set} setI={setI} p={p} marca={marca} ir={ir} boton={boton} app={esApp} />
             const segundo = p.secciones.find((x) => ['beneficios', 'destacado', 'pasos'].includes(x.tipo))
             return (
               <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-hero')}>
@@ -480,10 +516,7 @@ function Landing({ p, marca, logo }) {
                 <T as="h2" v={s.titulo} on={(t) => set({ titulo: t })} ph="¿Arrancamos?" multi />
                 <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Una línea para empujar" multi />
                 {v === 'app' ? (
-                  <div className="pc-l-tiendas">
-                    <button type="button" className="pc-l-tienda" onClick={boton()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg><span><small>Descargala en</small>App Store</span></button>
-                    <button type="button" className="pc-l-tienda" onClick={boton()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.8v18.4c0 .4.4.6.7.4l15.6-9.2c.3-.2.3-.6 0-.8L4.7 2.4c-.3-.2-.7 0-.7.4z" fill="currentColor"/></svg><span><small>Disponible en</small>Google Play</span></button>
-                  </div>
+                  <Tiendas onClick={boton()} />
                 ) : (
                 <div className="pc-l-form">
                   <span className="pc-l-input">tu@email.com</span>
@@ -1092,6 +1125,27 @@ export const CSS_PIEZA = `
 .pc-l-input{display:flex;align-items:center;min-width:220px;padding:0 14px;opacity:.6;font-size:14px}
 .pc-l-tiendas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:14px}
 .pc-l-tienda{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 20px 0 16px;border-radius:14px;background:#0b0b0d;color:#fff;text-align:left;transition:transform .15s}
+.pc-l-poster-txt.con-app{align-self:stretch;display:flex;flex-direction:column;align-items:center}
+.pc-l-poster-app{margin-top:auto;padding-top:28px;padding-bottom:clamp(8px,3vh,36px);display:grid;justify-items:center;gap:10px}
+.pc-l-poster-app .pc-l-tiendas{margin-top:0}
+.pc-l-poster>.pc-l-meta{grid-row:1}
+.pc-l-poster>.pc-l-poster-txt{grid-row:2;grid-column:1}
+.pc-l-poster>.pc-l-barra{grid-row:3}
+.pc-l-poster-app .pc-l-tienda{box-shadow:0 14px 34px -14px rgba(3,12,26,.55)}
+.pc-l-poster-app small{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-tenue)}
+.pc-l-nav{position:sticky}
+.pc-l-nav .pc-l-login{height:36px;padding:0 16px;border-radius:999px;background:transparent;color:var(--m-texto);font:600 13.5px var(--m-fuente);box-shadow:inset 0 0 0 1px var(--m-linea);transition:background .2s}
+.pc-l-nav .pc-l-login:hover{background:var(--m-suave)}
+.pc-l-entrar{position:absolute;top:calc(100% + 10px);right:var(--pad);width:320px;display:grid;gap:10px;padding:22px;border-radius:calc(var(--r) * 1.2);background:var(--m-fondo);color:var(--m-texto);box-shadow:0 24px 60px -20px rgba(3,12,26,.35),0 0 0 1px var(--m-linea);animation:pc-sube .25s ease;z-index:6}
+.pc-l-entrar>b{font-family:var(--m-fuente-t);font-size:18px;letter-spacing:-.02em}
+.pc-l-entrar>small{font-size:12.5px;color:var(--m-tenue);line-height:1.45;margin-bottom:4px}
+.pc-l-entrar .pc-l-entrar-b{display:flex;align-items:center;justify-content:center;gap:8px;height:42px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--m-linea);background:var(--m-fondo);color:var(--m-texto);font:600 13.5px var(--m-fuente)}
+.pc-l-entrar .pc-l-entrar-b.negro{background:#0b0b0d;color:#fff;box-shadow:none}
+.pc-l-entrar-b svg{width:17px;height:17px}
+.pc-l-g{font-weight:800;color:#4285f4}
+.pc-l-entrar-o{text-align:center;font-size:11.5px;color:var(--m-tenue)}
+.pc-l-entrar .pc-l-input{display:flex;height:42px;min-width:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--m-linea);opacity:1;color:var(--m-tenue);font-size:13.5px}
+.pc-l-entrar .pc-btn{height:42px;justify-content:center}
 .pc-l-tienda:hover{transform:translateY(-1px)}
 .pc-l-tienda svg{width:24px;height:24px}
 .pc-l-tienda span{display:grid;font-size:17px;font-weight:620;letter-spacing:-.01em;line-height:1.1}
@@ -1240,4 +1294,41 @@ export const CSS_PIEZA = `
 
 @media (max-width:760px){.pc-l-hero.v-partido,.pc-l-dest,.pc-l-faq,.pc-l-contacto{grid-template-columns:1fr}.pc-l-dest.v-derecha .pc-l-dest-img{order:0}.pc-l-num-it{border-left:0}.pc-l-nav nav{display:none}.pc-dash{grid-template-columns:1fr}.pc-d-side{display:none}}
 @media (prefers-reduced-motion:reduce){.pc *{animation:none!important;transition:none!important}}
+`
+
+/*
+ * El cuadro de una pieza en el lienzo y en la presentación (pedido de Nacho, 07/12): la miniatura en vivo de
+ * la landing, la app, etc., como un cuadro propio colgado del suyo. Al tocarlo se abre completa.
+ */
+const MINI_W = 1200
+const MINI_H = 720
+export function CuadroPieza({ pieza, titulo, marca, logo, onAbrir, sel = false }) {
+  const t = tipoPieza(pieza.tipo) || {}
+  const ancho = 316
+  // El celular es angosto: se dibuja en un lienzo más chico para que se vea más grande en la miniatura.
+  const [W, H] = t.marco === 'celular' ? [600, 360] : [MINI_W, MINI_H]
+  return (
+    <div className={`cpz${sel ? ' sel' : ''}`} onClick={onAbrir} role="button" tabIndex={-1} title="Tocá para verla completa">
+      <style>{CSS_CPZ}</style>
+      <div className="cpz-cab"><span className="cpz-ic">{t.icono}</span><b>{t.label}</b><span className="cpz-t">{titulo}</span></div>
+      <div className="cpz-vista" style={{ height: (H * ancho) / W }} inert="">
+        <div className="cpz-in" style={{ width: W, height: H, transform: `scale(${ancho / W})` }}>
+          <Pieza pieza={pieza} marca={marca} logo={logo} />
+        </div>
+      </div>
+      <div className="cpz-pie">Tocá para verla completa <span>↗</span></div>
+    </div>
+  )
+}
+const CSS_CPZ = `
+.cpz{width:340px;padding:12px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px #e6e6ec,0 22px 50px -26px rgba(10,40,90,.35);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;cursor:pointer;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
+.cpz:hover{transform:translateY(-3px);box-shadow:0 0 0 1px #d5d9e3,0 30px 60px -24px rgba(10,60,140,.4)}
+.cpz.sel{box-shadow:0 0 0 2.5px #0a63e8,0 26px 60px -26px rgba(10,99,232,.5)}
+.cpz-cab{display:flex;align-items:center;gap:7px;padding:2px 4px 10px;min-width:0}
+.cpz-ic{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#eef3fd;color:#0a63e8;font-size:12px}
+.cpz-cab b{font-size:12.5px;font-weight:650;color:#1d1d1f;white-space:nowrap}
+.cpz-t{font-size:12px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpz-vista{position:relative;overflow:hidden;border-radius:14px;background:#f2f4f8;pointer-events:none}
+.cpz-in{position:absolute;left:0;top:0;transform-origin:0 0}
+.cpz-pie{display:flex;justify-content:space-between;padding:10px 4px 0;font-size:11.5px;font-weight:600;color:#0a63e8}
 `

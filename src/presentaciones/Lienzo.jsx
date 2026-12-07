@@ -1,7 +1,8 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Panel, Handle, Position, BaseEdge, useInternalNode, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/base.css'
-import { RAIZ, EFECTOS, MAX_NODOS, MAX_NIVEL, layoutArbol, hijosDe, curva, demoValida, imagenValida } from '../lib/presentaciones.js'
+import { RAIZ, EFECTOS, MAX_NODOS, MAX_NIVEL, layoutArbol, piezasArbol, hijosDe, curva, demoValida, imagenValida } from '../lib/presentaciones.js'
+import { CuadroPieza } from './Pieza.jsx'
 import { Tarjeta, CSS_TARJETA, AZUL, SF } from './Tarjeta.jsx'
 
 /*
@@ -68,6 +69,7 @@ const Rama = memo(function Rama({ id, source, target, data }) {
   if (!a || !b) return null
   const c = (n) => ({ x: n.internals.positionAbsolute.x + (n.measured?.width || 0) / 2, y: n.internals.positionAbsolute.y + (n.measured?.height || 0) / 2 })
   const fuerte = data?.nivel === 1
+  if (data?.pieza) return <BaseEdge id={id} path={curva(c(a), c(b))} style={{ stroke: '#8fb3f0', strokeWidth: 2, strokeDasharray: '2 8', strokeLinecap: 'round' }} />
   return <BaseEdge id={id} path={curva(c(a), c(b))} style={{ stroke: fuerte ? AZUL : '#b9cff5', strokeWidth: fuerte ? 3 : 2, strokeLinecap: 'round' }} />
 })
 
@@ -169,12 +171,23 @@ const NodoTarjeta = memo(function NodoTarjeta({ id, data, selected }) {
   )
 })
 
-const nodeTypes = { tarjeta: NodoTarjeta }
+/* La pieza del cuadro, como cuadro propio con su miniatura en vivo. */
+const NodoPieza = memo(function NodoPieza({ data }) {
+  const x = useContext(LienzoCtx)
+  return (
+    <div className="lz-pz">
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <CuadroPieza pieza={data.sat.pieza} titulo={data.sat.titulo} marca={x.marca} logo={x.logo} />
+    </div>
+  )
+})
+
+const nodeTypes = { tarjeta: NodoTarjeta, pieza: NodoPieza }
 const edgeTypes = { rama: Rama }
 
 /* ───────────────────────── El lienzo ───────────────────────── */
 
-function Interior({ p, acciones, seleccion, setSeleccion, puede, logo }) {
+function Interior({ p, acciones, seleccion, setSeleccion, puede, logo, marca }) {
   const rf = useReactFlow()
   const [editar, setEditar] = useState(null)
   const [cae, setCae] = useState(null)
@@ -187,12 +200,16 @@ function Interior({ p, acciones, seleccion, setSeleccion, puede, logo }) {
       width: n.w, height: n.h, zIndex: seleccion === n.id ? 10 : n.nivel === 0 ? 2 : 1,
       data: { nodo: n, num: pos, pos, hermanos: hermanos.length, hijos: hijosDe(p.nodos, n.id).length },
     }
-  }), [layout, p.nodos, seleccion, puede])
-  const edges = useMemo(() => layout.filter((n) => n.padre).map((n) => ({ id: `e-${n.id}`, source: n.padre, target: n.id, type: 'rama', data: { nivel: n.nivel }, selectable: false, focusable: false })), [layout])
+  }).concat(piezasArbol(layout).map((s) => ({
+    id: s.id, type: 'pieza', position: { x: s.x, y: s.y }, draggable: puede, selectable: false, focusable: false, width: s.w, height: s.h, zIndex: 1, data: { sat: s },
+  }))), [layout, p.nodos, seleccion, puede])
+  const edges = useMemo(() => layout.filter((n) => n.padre).map((n) => ({ id: `e-${n.id}`, source: n.padre, target: n.id, type: 'rama', data: { nivel: n.nivel }, selectable: false, focusable: false }))
+    .concat(piezasArbol(layout).map((s) => ({ id: `e-${s.id}`, source: s.de, target: s.id, type: 'rama', data: { pieza: true }, selectable: false, focusable: false }))), [layout])
 
   const onNodesChange = useCallback((cambios) => {
     for (const c of cambios) {
-      if (c.type === 'position' && c.position) acciones.mover(c.id, c.position)
+      if (c.type === 'position' && c.position && c.id.startsWith('pz-')) acciones.cambiar(c.id.slice(3), { px: Math.round(c.position.x), py: Math.round(c.position.y) })
+      else if (c.type === 'position' && c.position) acciones.mover(c.id, c.position)
       if (c.type === 'select' && c.selected) setSeleccion(c.id)
     }
   }, [acciones, setSeleccion])
@@ -227,12 +244,13 @@ function Interior({ p, acciones, seleccion, setSeleccion, puede, logo }) {
     else if (e.key === 'Escape') setSeleccion(null)
   }
 
-  const ctx = useMemo(() => ({ ...acciones, puede, logo, editar, setEditar, cae, total: p.nodos.length }), [acciones, puede, logo, editar, cae, p.nodos.length])
+  const ctx = useMemo(() => ({ ...acciones, puede, logo, marca, editar, setEditar, cae, total: p.nodos.length }), [acciones, puede, logo, marca, editar, cae, p.nodos.length])
 
   return (
     <LienzoCtx.Provider value={ctx}>
       <div className="lz" tabIndex={0} onKeyDown={onKeyDown} onDragOver={onDragOver} onDragLeave={() => setCae(null)} onDrop={onDrop}>
         <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange}
+          onNodeClick={(e, n) => { if (n.type === 'pieza') acciones.abrirPieza(n.data.sat.de, true) }}
           onPaneClick={() => setSeleccion(null)} fitView fitViewOptions={{ padding: 0.25, maxZoom: 0.9 }} minZoom={0.12} maxZoom={1.6}
           nodesConnectable={false} deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null} zoomOnDoubleClick={false}
           elementsSelectable proOptions={{ hideAttribution: true }}>
